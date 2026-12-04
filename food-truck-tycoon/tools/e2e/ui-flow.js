@@ -6,9 +6,11 @@
  *   node tools/e2e/ui-flow.js --shots DIR     (also saves screenshots of the main screens to DIR)
  *
  * New game → customise the truck → intro → the lot → shift 2.3 with right and wrong answers,
- * a hint, Show me, a till task (Run, a failed Check, a passing Check, the style reminder) and
- * the What breaks bug → reload mid-shift and carry on → close with the feature unlocked →
- * garage → a practice round → settings (save code export and import, text size, motion) →
+ * a hint (costs the tip, not a strike), Show me, a till task (Run, a failed Check marked out
+ * of date by an edit, a passing Check, the style reminder) and the What breaks bug → reload
+ * mid-shift and carry on → close with the strikes explained and the feature unlocked →
+ * garage → a practice round (reloaded halfway and carried on) → settings (save code export
+ * and import, text size, motion) →
  * a second save slot with the standard truck → the lot with every feature → responsive pass at
  * 1440×900, 1024×768 and 390×844 (no horizontal scroll). Each screen on the way gets a WCAG AA
  * colour-contrast check (L.contrastProblems). Any console error fails the test.
@@ -208,8 +210,8 @@ async function main() {
     await L.pickCorrect(page);
     await page.waitForSelector(".item-stage .item.is-solved .feedback-ok");
     const st = await savedItem(page, SHIFT, idx(qa.id));
-    assert(st && st.ok && st.s === 1, "one strike is saved for the wrong answer: " + JSON.stringify(st));
-    assert((await gainedText(page)) === "+$10", "a solve with a strike earns $10 and no tip");
+    assert(st && st.ok && st.s === 1 && st.id === qa.id, "one strike is saved for the wrong answer, with the item's id: " + JSON.stringify(st));
+    assert((await gainedText(page)) === "+$10 (no tip after a strike)", "a solve with a strike earns $10 and says why there's no tip");
     await shot(page, "07-predict-feedback", { full: true });
     await L.next(page);
   });
@@ -217,6 +219,8 @@ async function main() {
   await step("quick question: ask Rosa for a hint", async () => {
     await expectItem(page, qb.id);
     assert(qb.hints && qb.hints.length, qb.id + " has hints");
+    const note = plain(await page.textContent(".item-stage .hint-note"));
+    assert(/tip/.test(note) && !/strike/.test(note), "Ask Rosa says a hint costs the tip, not a strike: " + note);
     await page.click(".item-stage .btn-hint");
     await page.waitForSelector(".item-stage .hint-list .rosa-says");
     const hint = plain(await page.textContent(".item-stage .hint-list .rosa-says"));
@@ -224,7 +228,8 @@ async function main() {
     await L.pickCorrect(page);
     await page.waitForSelector(".item-stage .item.is-solved");
     const st = await savedItem(page, SHIFT, idx(qb.id));
-    assert(st.h === 1 && st.s === 1, "the hint counts as a strike: " + JSON.stringify(st));
+    assert(st.h === 1 && st.s === 0, "a hint is not a strike: " + JSON.stringify(st));
+    assert((await gainedText(page)) === "+$10 (no tip after a hint)", "a hint costs the tip");
     await L.next(page);
   });
 
@@ -283,12 +288,14 @@ async function main() {
     const withEquals = till.solution.replace(/^(\s*[A-Za-z_.][A-Za-z0-9_.]*)\s*<-\s*/m, "$1 = ");
     assert(withEquals !== till.solution, "the solution has an assignment to rewrite with =");
     await L.setCode(page, withEquals);
+    // Editing the script marks the failed verdict as out of date (it's about the old script).
+    await page.waitForSelector(".item-stage .feedback-bad.is-stale .feedback-stale-note");
     await page.click(".item-stage .btn-check");
     await L.waitIdle(page);
     await page.waitForSelector(".item-stage .item.is-solved .feedback-ok", { timeout: 60000 });
     const reminder = plain(await page.textContent(".item-stage .style-holder"));
     assert(reminder.includes("<-"), "Rosa's style reminder mentions <-: " + reminder);
-    assert((await gainedText(page)) === "+$30", "a till solve with a strike earns $30");
+    assert((await gainedText(page)) === "+$30 (no tip after a strike)", "a till solve with a strike earns $30");
     // The script is kept as a draft (written a moment after the last edit).
     await page.waitForFunction(({ k, code }) => FTT.Save.draft(k) === code, { k: SHIFT + "/" + till.id, code: withEquals }, { timeout: 3000 })
       .catch(() => { throw new Error("the script is saved as a draft"); });
@@ -367,14 +374,30 @@ async function main() {
   await step("close the shift: stars, takings and the new feature", async () => {
     const before = await page.evaluate(() => FTT.Save.current().shifts);
     assert(!before[SHIFT] || !before[SHIFT].done, "the shift isn't done before closing");
+    // What the close should say about strikes, from the answers saved so far.
+    const answers = (before[SHIFT].current.answers || []).filter(Boolean);
+    const count = (f) => answers.reduce((n, a) => n + f(a), 0);
+    const wrong = count((a) => (a.w || []).length + (a.wl || []).length);
+    const failedChecks = count((a) => a.fc || 0);
+    const showMe = count((a) => (a.sm ? 1 : 0) + (a.sm2 ? 1 : 0));
+    const hints = count((a) => a.h || 0);
+    const strikes = wrong + failedChecks + showMe;
+    const pl = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+    const expected = pl(strikes, "strike") + ": " + [wrong && pl(wrong, "wrong pick"), failedChecks && pl(failedChecks, "failed Check"), showMe && (showMe === 1 ? "1 Show me" : showMe + " uses of Show me")].filter(Boolean).join(", ") + ".";
+    assert(strikes > 0 && hints === 1, "the shift so far has strikes and one hint: " + JSON.stringify(answers));
     await page.click(".btn-next-item");
     await page.waitForSelector(".shift-close .close-card");
+    const said = plain(await page.textContent(".close-strikes"));
+    assert(said === expected, "the close explains the strikes: \"" + said + "\" (expected \"" + expected + "\")");
+    const rule = plain(await page.textContent(".close-rule"));
+    assert(rule.includes("No strikes earns 3 stars") && rule.includes("You asked Rosa for 1 hint: hints cost tips, never stars."), "the close says what earns more stars and that hints don't cost them: " + rule);
+    const stars = await page.evaluate(({ s, n }) => FTT.Progress.starsFor(s, n), { s: strikes, n: items.length });
     const featureText = plain(await page.textContent(".close-feature"));
     assert(featureText.includes(feature.name), "the close names the new feature: " + featureText);
     assert(await page.$('.close-truck svg [data-feature="' + feature.id + '"]'), "the close shows the feature on the truck");
     const rec = await page.evaluate((id) => FTT.Save.shiftRecord(id), SHIFT);
     assert(rec.done && !rec.current, "the shift is recorded as done and its progress cleared");
-    assert(rec.bestStars >= 1, "stars are recorded: " + JSON.stringify(rec));
+    assert(rec.bestStars === stars, "the stars count strikes but not hints (" + stars + "): " + JSON.stringify(rec));
     const chip = plain(await page.textContent(".topbar .chip-takings .chip-value"));
     assert(chip !== "$0", "the top bar shows the new takings: " + chip);
     await shot(page, "12-close", { wait: 2600 });
@@ -401,10 +424,27 @@ async function main() {
     await page.click('.round-card[data-round="' + round.id + '"] .btn-round-start');
     await page.waitForSelector(".btn-start-round");
     await page.click(".btn-start-round");
+    const where = () => page.$eval(".round-play", (el) => el.getAttribute("data-shift") + "/" + el.getAttribute("data-item"));
     let n = 0;
     for (; n < 80; n++) {
       if (await page.$(".round-results")) break;
       await page.waitForSelector(".round-play .option");
+      if (n === 3) {
+        // A reload in the middle of the round: the lot shows it in progress, and it carries
+        // on from the same question.
+        const was = await where();
+        await page.reload();
+        await page.waitForSelector(".screen-title .btn-continue");
+        await page.click(".btn-continue");
+        await page.waitForSelector(".screen-lot");
+        const card = plain(await page.textContent('.round-card[data-round="' + round.id + '"]'));
+        assert(card.includes("In progress: 3 of"), "the lot shows the round in progress: " + card);
+        await page.click('.round-card[data-round="' + round.id + '"] .btn-round-start');
+        await page.click(".btn-resume-round");
+        await page.waitForSelector(".round-play .option");
+        assert((await where()) === was, "the round carries on at the same question");
+        assert(plain(await page.textContent(".round-count")).startsWith("Question 4 of"), "the round carries on at question 4");
+      }
       const { shift: sid, item: iid } = await page.$eval(".round-play", (el) => ({ shift: el.getAttribute("data-shift"), item: el.getAttribute("data-item") }));
       const it = C.shift(sid).items.find((x) => x.id === iid);
       let value;
@@ -421,6 +461,7 @@ async function main() {
     assert((await page.$$(".review-list > li:visible")).length === 1, "the filter shows only the missed question");
     const rec = await page.evaluate((id) => FTT.Save.current().rounds[id], round.id);
     assert(rec && rec.best === n - 1 && rec.of === n, "the round score is saved: " + JSON.stringify(rec));
+    assert((await page.evaluate((id) => FTT.Save.draft("round/" + id), round.id)) === null, "a finished round is no longer kept as in progress");
     assert(await page.$('.round-art svg [data-feature="' + round.feature + '"]'), "the round's feature appears on the truck");
     await shot(page, "15-round-results");
     await page.click('.topbar .nav-btn[data-screen="lot"]');
@@ -565,7 +606,17 @@ async function main() {
     assert((await active()).inEditor, "Run keeps the cursor in the script");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
-    assert(!(await active()).inEditor, "Esc then Tab leaves the script");
+    let a = await active();
+    assert(a.cls.includes("btn-run"), "Esc then Tab goes to Run: " + JSON.stringify(a));
+    await page.keyboard.press("Enter");
+    await L.waitIdle(page);
+    a = await active();
+    assert(a.cls.includes("btn-run"), "focus stays on Run once it has run: " + JSON.stringify(a));
+    // Back in the script, Ctrl+Shift+Enter checks it.
+    await page.keyboard.press("Shift+Tab");
+    assert((await active()).inEditor, "Shift+Tab goes back to the script");
+    await page.keyboard.press("Control+Shift+Enter");
+    await page.waitForSelector(".item-stage .item.is-solved .feedback-ok", { timeout: 60000 });
   });
 
   await step("responsive pass: 1440×900, 1024×768, 390×844", async () => {

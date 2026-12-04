@@ -151,18 +151,22 @@ its own week's functions, so nothing is spoiled. "Next shift" suggests course or
 4. **Close** — takings for the shift, stars, and the new truck feature appearing on the truck
    (a short, skippable animation). Buttons: *Next shift* · *Back to the lot* · *Replay*.
 
-Progress inside a shift saves after every item (resume at the same item). Replays keep the
-best result.
+Progress inside a shift saves after every action (resume at the same item). Saved answers
+carry their item's id, so if a shift's items change between visits the answers that still fit
+are kept and the rest are dropped. Replays keep the best result. The close card shows where
+the strikes came from ("2 strikes: 1 wrong pick, 1 failed Check") and what earns more stars.
 
 ### 4.4 Answering, hints, strikes
 
 * Quick question wrong → the feedback for that option, the option is marked, try again (a
   **strike**). After `config.revealAfter` (2) wrong tries, *Show me* appears (a strike).
-* **Ask Rosa** — 1–2 hints per item; each revealed hint is a strike.
+* **Ask Rosa** — 1–2 hints per item. A hint is **not** a strike: it costs that item's tip,
+  nothing more (so asking is never a bad move).
 * Till task: run as often as you like — runs are free; a *check* that fails is not a strike
   until the student presses **Check** (Run shows output; Check runs and grades). Each failed
   Check is a strike. After 2 failed checks *Show me the answer* appears (fills the editor with
-  the solution; a strike).
+  the solution; a strike). In the editor, Ctrl+Enter runs and Ctrl+Shift+Enter checks (Cmd on
+  a Mac); Esc then Tab leaves the editor for Run and Check.
 * No timers. Mistakes never cost takings that were already earned.
 * **House-style reminders, not penalties:** if a till answer passes but uses `=` for
   assignment, `->`, or `T`/`F`, it still counts and Rosa adds a one-line reminder of the
@@ -171,7 +175,8 @@ best result.
 ### 4.5 Takings, stars, levels, ranks (`FTT.Progress`)
 
 * **Takings per item** when solved: quick question / true–false 10, What breaks 20, till task
-  30; solved with no strike on that item adds a **tip** of 50 %. Shift takings = the sum.
+  30; solved with no strike and no hint on that item adds a **tip** of 50 %. Shift takings =
+  the sum.
 * **Stars per shift:** 0 strikes → ★★★; strikes ≤ ⌈items ÷ 3⌉ → ★★; otherwise ★. Replays keep
   the best stars and the best takings (total takings counts each shift's best once).
 * **Truck level / rank** by shifts done: 0 *Rosa's old van* (rank "New owner"), 4 *Open for
@@ -190,7 +195,9 @@ Built from the shifts' own quick questions (choice and true/false items), drawn 
 
 No hints, no feedback until the end; then a review of every question with its explanation.
 Score ≥ 80 % unlocks the round's feature (certificate in the window; festival trophy). Best
-score kept.
+score kept. A round in progress is kept in this browser only (an `FTT.Save` draft, never in
+the LMS), so a reload or a trip to the lot doesn't lose it; where the browser can't store it,
+the page asks before it's closed.
 
 ### 4.7 Other screens
 

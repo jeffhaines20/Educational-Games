@@ -4,8 +4,11 @@
  * action (FTT.Save.saveShiftProgress), so a reload resumes at the same item.
  * Registered as FTT.UI.screens.shift; params: { id, restart }.
  *
- * `current` (saved in the shift record): { v: 1, phase: "intro" | "items", item, strikes, hints,
- *   takings, salt, answers: [per-item state, see items.js] }.
+ * `current` (saved in the shift record): { v: 2, phase: "intro" | "items", item, itemId, strikes,
+ *   hints, takings, salt, answers: [per-item state with its item's id, see items.js] }.
+ * A resume matches answers to items by id, so a shift whose items changed between visits keeps
+ * the answers that still fit, drops the rest, and opens on the same item (or the first one not
+ * yet solved if that item has gone). A v1 `current` (answers by position) still loads.
  */
 (function (global) {
   "use strict";
@@ -21,29 +24,79 @@
 
   function sound(name, arg) { if (UI.sound) UI.sound.play(name, arg); }
 
-  function cleanCurrent(raw, count) {
-    if (!raw || typeof raw !== "object") return null;
+  /** A saved `current`, matched to the shift's items as they are now (by id when it has ids). */
+  function cleanCurrent(raw, items) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    var count = items.length;
+    if (!count) return null;
+    var ids = items.map(function (it) { return it && it.id; });
+    var list = Array.isArray(raw.answers) ? raw.answers.slice(0, 200) : [];
+    var byId = list.some(function (a) { return a && typeof a === "object" && typeof a.id === "string"; });
+    var answers = [];
+    list.forEach(function (a, i) {
+      var at = byId ? (a && typeof a.id === "string" ? ids.indexOf(a.id) : -1) : i;
+      if (at < 0 || at >= count || answers[at]) return;
+      var st = UI.items.restoreState(items[at], a);
+      if (st) answers[at] = st;
+    });
+    for (var j = 0; j < answers.length; j++) if (!answers[j]) answers[j] = null;
+    var item;
+    if (typeof raw.itemId === "string" && raw.itemId) {
+      item = ids.indexOf(raw.itemId);
+      if (item < 0) item = firstUnsolved(answers, count);
+    } else {
+      item = Math.max(0, Math.min(count - 1, Math.floor(Number(raw.item) || 0)));
+    }
     var c = {
-      v: 1,
+      v: 2,
       phase: raw.phase === "items" ? "items" : "intro",
-      item: Math.max(0, Math.min(count - 1, Math.floor(Number(raw.item) || 0))),
+      item: item,
       strikes: 0, hints: 0, takings: 0,
       salt: Math.max(0, Math.floor(Number(raw.salt) || 0)),
-      answers: Array.isArray(raw.answers) ? raw.answers.slice(0, count) : []
+      answers: answers
     };
-    if (c.item > 0 || c.answers.length) c.phase = "items";
+    if (c.item > 0 || answers.some(Boolean)) c.phase = "items";
     return c;
   }
 
+  /** The first item not yet solved (or the last item, when every one is solved). */
+  function firstUnsolved(answers, count) {
+    for (var i = 0; i < count; i++) if (!answers[i] || !answers[i].ok) return i;
+    return count - 1;
+  }
+
   function totals(current) {
-    var t = { strikes: 0, hints: 0, takings: 0, solved: 0 };
+    var t = { strikes: 0, hints: 0, takings: 0, solved: 0, wrong: 0, failedChecks: 0, showMe: 0 };
     current.answers.forEach(function (a) {
       if (!a || typeof a !== "object") return;
-      t.strikes += Math.max(0, Number(a.s) || 0);
+      // Strikes come from what happened (a save from before hints stopped being strikes counts
+      // its hints in `s`, so `s` itself isn't trusted).
+      t.strikes += UI.items.strikesOf(a);
+      t.wrong += (Array.isArray(a.w) ? a.w.length : 0) + (Array.isArray(a.wl) ? a.wl.length : 0);
+      t.failedChecks += Math.max(0, Number(a.fc) || 0);
+      t.showMe += (a.sm ? 1 : 0) + (a.sm2 ? 1 : 0);
       t.hints += Math.max(0, Number(a.h) || 0);
       if (a.ok) { t.takings += Math.max(0, Number(a.t) || 0); t.solved += 1; }
     });
     return t;
+  }
+
+  /** "1 wrong pick, 1 failed Check": what the strikes in `t` (from totals) came from. */
+  function strikeParts(t) {
+    var parts = [];
+    if (t.wrong) parts.push(u.plural(t.wrong, "wrong pick"));
+    if (t.failedChecks) parts.push(u.plural(t.failedChecks, "failed Check"));
+    if (t.showMe) parts.push(t.showMe === 1 ? "1 Show me" : t.showMe + " uses of Show me");
+    return parts;
+  }
+
+  /** The most strikes that still earn two stars on a shift of `count` items (from FTT.Progress). */
+  function twoStarLimit(count) {
+    var Pr = P();
+    if (!Pr || typeof Pr.starsFor !== "function") return 0;
+    var k = 0;
+    while (k < 100 && u.safe(function () { return Pr.starsFor(k + 1, count); }, 0) >= 2) k++;
+    return k;
   }
 
   /** The base takings of an item type (no tip). */
@@ -86,9 +139,9 @@
     }
     var items = Array.isArray(shift.items) ? shift.items : [];
     var record = save && save.shiftRecord ? u.safe(function () { return save.shiftRecord(id); }, null) : null;
-    var current = !params.restart && record && record.current ? cleanCurrent(record.current, items.length) : null;
+    var current = !params.restart && record && record.current ? cleanCurrent(record.current, items) : null;
     var resumed = !!current;
-    if (!current) current = { v: 1, phase: "intro", item: 0, strikes: 0, hints: 0, takings: 0, salt: Math.floor(Math.random() * 1000), answers: [] };
+    if (!current) current = { v: 2, phase: "intro", item: 0, strikes: 0, hints: 0, takings: 0, salt: Math.floor(Math.random() * 1000), answers: [] };
 
     var view = null;          // the item view on screen
     var closed = false;
@@ -103,7 +156,8 @@
         h("div", { class: "sb-title" }, h("span", { class: "sb-id" }, "Shift " + shift.id), h("span", { class: "sb-name" }, shift.title))),
       dots,
       h("div", { class: "sb-right" }, ideaBtn,
-        h("span", { class: "sb-takings", title: "Takings this shift" }, u.icon("tipJar"), takingsValue),
+        h("span", { class: "sb-takings", title: "Takings this shift (the top bar shows your total)" }, u.icon("tipJar"),
+          h("span", { class: "sb-takings-label" }, "This shift"), h("span", { class: "sr-only" }, ": "), takingsValue),
         chip));
     var root = h("section", { class: "screen screen-shift", "data-shift": shift.id }, bar, stage);
 
@@ -112,7 +166,15 @@
       current.strikes = t.strikes;
       current.hints = t.hints;
       current.takings = t.takings;
-      if (save && save.saveShiftProgress) u.safe(function () { save.saveShiftProgress(id, current); });
+      if (!save || !save.saveShiftProgress) return;
+      // Small (it travels in an LMS's suspend data): each answer carries only what isn't a
+      // default, plus its item's id so a resume can match it to the item.
+      var payload = {
+        v: 2, phase: current.phase, item: current.item, itemId: items[current.item] ? items[current.item].id : null,
+        strikes: t.strikes, hints: t.hints, takings: t.takings, salt: current.salt,
+        answers: current.answers.map(function (a, i) { return a && items[i] ? UI.items.compactState(a, items[i].id) : null; })
+      };
+      u.safe(function () { save.saveShiftProgress(id, payload); });
     }
 
     function paintDots() {
@@ -219,16 +281,21 @@
           nextBtn.hidden = false;
           if (outcome.takings > 0) setTimeout(function () { sound("cash"); }, 250);
           setTimeout(function () {
-            u.focusEl(nextBtn, { preventScroll: true });
-            var fb = stage.querySelector(".feedback");
-            if (fb) u.scrollIntoView(fb, "nearest");
+            if (!nextBtn.isConnected) return;
+            // Show the verdict and Next together when they fit; focus Next then. When they
+            // don't (a long explanation, a short window), keep the verdict in view and focus
+            // it: Tab goes on to Next once it has been read.
+            var fb = stage.querySelector(".feedback:not(:empty)");
+            var fits = u.reveal(nextBtn, fb);
+            if (fits || !fb) u.focusEl(nextBtn, { preventScroll: true });
+            else u.focusEl(fb, { preventScroll: true });
           }, 60);
         }
       });
       if (view.solved()) {
         nextBtn.hidden = false;
         var st = view.state();
-        if (st && st.ok) showGain({ takings: st.t || 0, clean: (st.s || 0) === 0, rstudio: !!st.rs }, item, gained, true);
+        if (st && st.ok) showGain({ takings: st.t || 0, strikes: UI.items.strikesOf(st), hints: st.h || 0, rstudio: !!st.rs }, item, gained, true);
       }
       nextBtn.addEventListener("click", function () {
         if (!view || !view.solved()) return;
@@ -248,13 +315,20 @@
       }
     }
 
+    /** "+$15 ($10 and a $5 tip)", or why there was no tip: "+$10 (no tip after a hint)". */
     function showGain(outcome, item, el, quiet) {
       if (outcome.rstudio) { el.textContent = "Done in RStudio — no takings for this one."; return; }
       var base = baseTakings(item.type);
       var t = outcome.takings || 0;
+      var strikes = Math.max(0, Number(outcome.strikes) || 0);
+      var hints = Math.max(0, Number(outcome.hints) || 0);
+      var why = "";
+      if (t > base) why = " (" + u.money(base) + " and a " + u.money(t - base) + " tip)";
+      else if (strikes) why = " (no tip after " + (strikes === 1 ? "a strike" : strikes + " strikes") + ")";
+      else if (hints) why = " (no tip after " + (hints === 1 ? "a hint" : hints + " hints") + ")";
       u.clear(el);
       el.appendChild(u.icon("takings"));
-      el.appendChild(h("span", null, "+" + u.money(t) + (t > base ? " (" + u.money(base) + " and a " + u.money(t - base) + " tip)" : "")));
+      el.appendChild(h("span", null, "+" + u.money(t) + why));
       if (!quiet) el.classList.add("pop");
     }
 
@@ -268,7 +342,9 @@
       var garageBefore = P() && profileBefore ? u.safe(function () { return P().garage(profileBefore).owned; }, []) : [];
       var res = null;
       if (save && save.recordShift) {
-        res = u.safe(function () { return save.recordShift(id, { strikes: t.strikes, hints: t.hints, takings: t.takings, itemCount: items.length }); }, null);
+        // Hints cost tips, not stars, so they aren't passed on (FTT.Save would count each hint
+        // as a strike as well).
+        res = u.safe(function () { return save.recordShift(id, { strikes: t.strikes, takings: t.takings, itemCount: items.length }); }, null);
       }
       var rec = save && save.shiftRecord ? u.safe(function () { return save.shiftRecord(id); }, null) : null;
       if (rec && rec.current && save.clearShiftProgress) u.safe(function () { save.clearShiftProgress(id); });
@@ -332,17 +408,32 @@
       buttons.appendChild(u.button("Back to the lot", { kind: primary ? "ghost" : "primary", icon: "lot", class: "btn-to-lot", onClick: function () { app.go("lot"); } }));
       buttons.appendChild(u.button("Replay this shift", { kind: "ghost", icon: "replay", class: "btn-replay", onClick: function () { app.go("shift", { id: shift.id, restart: true }); } }));
 
+      // How the stars came about: the strikes and where they came from, then (short of three
+      // stars) what earns more. Hints never cost stars, only tips.
+      var parts = strikeParts(t);
+      var limit = twoStarLimit(items.length);
+      var rule = stars < 3
+        ? "No strikes earns 3 stars" + (limit ? (limit === 1 ? "; 1 strike earns 2." : "; up to " + limit + " strikes earns 2.") : ".")
+        : null;
+      var hintNote = t.hints ? "You asked Rosa for " + u.plural(t.hints, "hint") + ": hints cost tips, never stars." : null;
+      var score = h("div", { class: "close-score" },
+        h("p", { class: "close-strikes" }, t.strikes
+          ? [h("strong", null, u.plural(t.strikes, "strike")), parts.length ? ": " + parts.join(", ") + "." : "."]
+          : h("strong", null, "No strikes this shift.")),
+        rule || hintNote ? h("p", { class: "close-rule" }, [rule, hintNote].filter(Boolean).join(" ")) : null);
+
       var card = h("article", { class: "close-card ticket" },
         h("p", { class: "ticket-kicker" }, "Shift " + shift.id + " · " + shift.title),
         h("h1", { class: "close-title" }, stars === 3 ? "A perfect shift!" : "Closing time!"),
         h("div", { class: "close-stars" }, starsEl),
+        score,
         h("p", { class: "close-takings" }, takingsBig, h("span", { class: "close-takings-label" }, "taken this shift")),
-        tips > 0 ? h("p", { class: "close-tips" }, "including " + u.money(tips) + " in tips for answers with no strikes") : null,
+        tips > 0 ? h("p", { class: "close-tips" }, "including " + u.money(tips) + " in tips for answers with no strikes or hints") : null,
         lines,
         shift.wrap ? UI.items.rosaSays(shift.wrap, "close-wrap") : null,
         buttons);
       stage.appendChild(h("div", { class: "shift-close" + (isNew ? " has-new" : "") }, h("div", { class: "close-truck" }, truckSvg), card));
-      u.announce("Shift " + shift.id + " closed. " + stars + " of 3 stars, " + u.money(t.takings) + " taken." + (isNew ? " New on your truck: " + feature.name + "." : ""));
+      u.announce("Shift " + shift.id + " closed. " + stars + " of 3 stars, " + (t.strikes ? u.plural(t.strikes, "strike") : "no strikes") + ", " + u.money(t.takings) + " taken." + (isNew ? " New on your truck: " + feature.name + "." : ""));
       revealStage();
       u.focusEl(card.querySelector("h1"), { preventScroll: true });
 

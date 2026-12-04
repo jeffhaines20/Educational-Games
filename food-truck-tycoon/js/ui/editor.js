@@ -6,12 +6,13 @@
  * auto-indent and the `___` blanks highlighted behind the text. An editor created before
  * CodeMirror has arrived starts as a textarea and upgrades itself in place.
  *
- *   var ed = FTT.UI.Editor.create(host, { value, label, onChange(code), onRun(), readOnly });
+ *   var ed = FTT.UI.Editor.create(host, { value, label, onChange(code), onRun(), onCheck(), readOnly });
  *   ed.getValue() / setValue(code) / focus() / goToLine(n) / markLine(n, "error") / clearMarks()
  *   ed.firstBlank() → { line, ch } | null / selectFirstBlank() / refresh() / destroy()
  *
  * Keyboard: Tab / Shift+Tab indent by two spaces (R style), Ctrl/⌘+Enter runs the script,
- * Ctrl/⌘+/ toggles comments, Esc then Tab moves focus out of the editor.
+ * Ctrl/⌘+Shift+Enter checks it (as RStudio's "source" shortcut runs the whole file), Ctrl/⌘+/
+ * toggles comments, Esc then Tab moves focus out of the editor (to Run and Check).
  * The plain editor is used with ?editor=plain, FTT.config.codeEditor = "plain", or the
  * "Plain text editor" setting.
  */
@@ -137,6 +138,7 @@
     var hasR = !!(CM.modes && CM.modes.r);
 
     function run() { if (hooks.onRun) hooks.onRun(); }
+    function check() { if (hooks.onCheck) hooks.onCheck(); }
 
     function toggleComment(cm) {
       var from = cm.getCursor("from"), to = cm.getCursor("to");
@@ -161,6 +163,8 @@
       Esc: function () { escaped = true; if (hooks.onEscape) hooks.onEscape(); },
       "Ctrl-Enter": run,
       "Cmd-Enter": run,
+      "Shift-Ctrl-Enter": check,
+      "Shift-Cmd-Enter": check,
       "Ctrl-/": toggleComment,
       "Cmd-/": toggleComment,
       Backspace: function (ed) {
@@ -499,6 +503,7 @@
       }
       if (e.key !== "Shift") escaped = false;
       if (opts.readOnly) return;
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.shiftKey) { e.preventDefault(); if (hooks.onCheck) hooks.onCheck(); return; }
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (hooks.onRun) hooks.onRun(); return; }
       if (e.key === "Enter" && !e.shiftKey && !e.altKey) { e.preventDefault(); newline(); return; }
       if ((e.ctrlKey || e.metaKey) && (e.key === "/" || e.code === "Slash")) { e.preventDefault(); toggleComment(); return; }
@@ -565,6 +570,7 @@
     var escapeNote = h("span", { class: "editor-escape-note", "aria-live": "polite" });
     var help = h("p", { class: "editor-help", id: helpId },
       h("span", null, h("kbd", null, "Tab"), " indents · ", h("kbd", null, MOD + "+Enter"), " runs · ",
+        opts.onCheck ? [h("kbd", null, MOD + "+Shift+Enter"), " checks · "] : null,
         h("kbd", null, "Esc"), " then ", h("kbd", null, "Tab"), " leaves the editor"),
       escapeNote);
     var shell = h("div", { class: "editor-shell" }, surface, opts.showHelp === false ? null : help);
@@ -575,8 +581,9 @@
       describedBy: (opts.describedBy ? opts.describedBy + " " : "") + helpId,
       onChange: function (code) { if (opts.onChange) opts.onChange(code); },
       onRun: function () { if (opts.onRun) opts.onRun(); },
+      onCheck: function () { if (opts.onCheck) opts.onCheck(); },
       onEscape: function () {
-        escapeNote.textContent = "Press Tab to move out of the editor.";
+        escapeNote.textContent = opts.onCheck ? "Press Tab to move to Run and Check." : "Press Tab to move out of the editor.";
         shell.classList.add("escaped");
         clearTimeout(escapeTimer);
         escapeTimer = setTimeout(function () { escapeNote.textContent = ""; shell.classList.remove("escaped"); }, 4000);
@@ -662,7 +669,7 @@
       clearTimeout(escapeTimer);
       if (impl) impl.destroy();
       impl = null;
-      opts.onChange = opts.onRun = opts.onUpgrade = null;
+      opts.onChange = opts.onRun = opts.onCheck = opts.onUpgrade = null;
       Object.keys(hooks).forEach(function (k) { if (typeof hooks[k] === "function") hooks[k] = function () {}; });
       u.remove(shell);
     };

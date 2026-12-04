@@ -173,14 +173,17 @@
       var feature = (FTT.content && FTT.content.feature) ? u.safe(function () { return FTT.content.feature(r.feature); }, null) : null;
       var ready = size >= 4;
       var best = rec.plays ? "Best: " + rec.best + " of " + rec.of + " (" + (rec.of ? Math.round(100 * rec.best / rec.of) : 0) + "%)" : "Not tried yet";
-      roundRow.appendChild(h("article", { class: "round-card round-" + r.id + (rec.passed ? " is-passed" : ""), "data-round": r.id },
+      var going = ready && UI.rounds && UI.rounds.progress ? u.safe(function () { return UI.rounds.progress(r.id); }, null) : null;
+      var label = going ? "Carry on" : rec.plays ? "Play again" : "Start";
+      roundRow.appendChild(h("article", { class: "round-card round-" + r.id + (rec.passed ? " is-passed" : "") + (going ? " is-in-progress" : ""), "data-round": r.id },
         h("span", { class: "round-icon", "aria-hidden": "true" }, u.icon(r.id === "inspection" ? "inspection" : "festival")),
         h("div", { class: "round-text" },
           h("h3", null, r.title),
           h("p", { class: "round-sub" }, r.subtitle + " · " + (size || r.count) + " questions"),
           h("p", { class: "round-best" }, best, rec.passed ? h("span", { class: "passed-tag" }, u.icon("correct"), h("span", null, "Passed")) : null),
+          going ? h("p", { class: "round-going" }, "In progress: " + going.answered + " of " + going.of + " answered") : null,
           feature ? h("p", { class: "round-prize" }, rec.passed ? "Won: " : "Prize: ", feature.name) : null),
-        ready ? u.button(rec.plays ? "Play again" : "Start", { kind: rec.passed ? "ghost" : "secondary", icon: "next", class: "btn-round-start", ariaLabel: (rec.plays ? "Play again: " : "Start: ") + r.title, onClick: function () { app.go("round", { id: r.id }); } })
+        ready ? u.button(label, { kind: going ? "primary" : rec.passed ? "ghost" : "secondary", icon: "next", class: "btn-round-start", ariaLabel: label + ": " + r.title, onClick: function () { app.go("round", { id: r.id }); } })
           : h("p", { class: "round-wait" }, "Not enough questions yet.")));
     });
     roundsEl.appendChild(roundRow);

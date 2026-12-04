@@ -3,6 +3,10 @@
  * festival. Questions are drawn from the shifts' own quick questions, balanced by session; no
  * hints and no feedback until the end, then a review of every question with its explanation.
  * A score of 80 % or more unlocks the round's truck feature. Registered as FTT.UI.screens.round.
+ *
+ * A round in progress is kept in this browser only (as an FTT.Save draft, like till code: never
+ * in an LMS's suspend data or a save code), so leaving for the lot or reloading the page
+ * doesn't lose it. Where the browser can't store it, the page asks before it's closed.
  */
 (function (global) {
   "use strict";
@@ -40,6 +44,69 @@
     return u.shuffle(picked, rand);
   }
 
+  // ---- A round in progress ---------------------------------------------------------------
+  // The draft: { v: 1, seed, i: the question on screen, q: ["shift/itemId", …], a: [answer or null, …] }
+
+  function progressKey(roundId) { return "round/" + roundId; }
+
+  function validAnswer(item, a) {
+    if (item.type === "truefalse") return typeof a === "boolean";
+    return typeof a === "number" && a >= 0 && a === Math.floor(a) && a < (item.options || []).length;
+  }
+
+  /** The saved round, matched to the questions the content has now: { questions, answers, index, seed } or null. */
+  function readProgress(round) {
+    var S = FTT.Save;
+    if (!round || !S || typeof S.draft !== "function") return null;
+    var raw = u.safe(function () { return S.draft(progressKey(round.id)); }, null);
+    var data = raw ? u.safe(function () { return JSON.parse(raw); }, null) : null;
+    if (!data || typeof data !== "object" || !Array.isArray(data.q)) return null;
+    var c = FTT.content;
+    var byKey = Object.create(null);
+    (c && c.roundPool ? u.safe(function () { return c.roundPool(round.id); }, []) : []).forEach(function (e) {
+      if (e && e.item) byKey[e.shift + "/" + e.item.id] = e;
+    });
+    var questions = [];
+    var answers = [];
+    var keys = [];
+    var onScreen = typeof data.q[data.i] === "string" ? data.q[data.i] : null;
+    data.q.slice(0, 100).forEach(function (key, i) {
+      if (typeof key !== "string" || !byKey[key] || keys.indexOf(key) >= 0) return;   // gone from the content
+      keys.push(key);
+      questions.push(byKey[key]);
+      var a = Array.isArray(data.a) ? data.a[i] : undefined;
+      answers.push(validAnswer(byKey[key].item, a) ? a : undefined);
+    });
+    if (!questions.length) return null;
+    var firstOpen = answers.indexOf(undefined);
+    var index = onScreen ? keys.indexOf(onScreen) : -1;
+    if (index < 0) index = firstOpen >= 0 ? firstOpen : questions.length - 1;
+    if (firstOpen >= 0 && firstOpen < index) index = firstOpen;   // nothing skipped
+    return {
+      questions: questions, answers: answers, index: index,
+      seed: typeof data.seed === "string" && data.seed.length <= 20 ? data.seed : String(Math.floor(Math.random() * 1e9))
+    };
+  }
+
+  /** For the lot: { answered, of } for a round in progress, or null. */
+  function progressSummary(roundId) {
+    var c = FTT.content;
+    var round = c && c.round ? u.safe(function () { return c.round(roundId); }, null) : null;
+    var p = readProgress(round);
+    if (!p) return null;
+    return { answered: p.answers.filter(function (a) { return a !== undefined; }).length, of: p.questions.length };
+  }
+
+  /** Whether this browser keeps what's stored (a reload brings it back). */
+  function browserKeeps() {
+    try {
+      var ls = global.localStorage;
+      ls.setItem("ftt-probe", "1");
+      ls.removeItem("ftt-probe");
+      return true;
+    } catch (e) { return false; }
+  }
+
   screens.round = function (params, app) {
     var c = FTT.content;
     var round = c && c.round ? u.safe(function () { return c.round(params.id); }, null) : null;
@@ -56,6 +123,36 @@
     var seedBase = String(Math.floor(Math.random() * 1e9));
     var index = 0;
     var quizView = null;
+    var playing = false;     // a round is under way (not finished)
+    var kept = false;        // the last save of it worked and this browser keeps it
+
+    function saveProgress() {
+      var S = FTT.Save;
+      kept = false;
+      if (!playing || !questions.length || !S || typeof S.saveDraft !== "function") return false;
+      var data = {
+        v: 1, seed: seedBase, i: index,
+        q: questions.map(function (q) { return q.shift + "/" + q.item.id; }),
+        a: answers.map(function (a) { return a === undefined ? null : a; })
+      };
+      var ok = u.safe(function () { return S.saveDraft(progressKey(round.id), JSON.stringify(data)); }, false) === true;
+      kept = ok && browserKeeps();
+      return ok;
+    }
+
+    function clearProgress() {
+      var S = FTT.Save;
+      if (S && typeof S.saveDraft === "function") u.safe(function () { S.saveDraft(progressKey(round.id), null); });
+    }
+
+    // Where the round can't be kept for a reload, ask before the page goes.
+    function beforeUnload(e) {
+      if (!playing || kept) return undefined;
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
+    }
+    global.addEventListener("beforeunload", beforeUnload);
 
     function record() {
       var p = u.profile();
@@ -67,14 +164,37 @@
       var rec = record();
       var pool = c.roundPool ? u.safe(function () { return c.roundPool(round.id).length; }, 0) : 0;
       var size = Math.min(round.count || 0, pool);
-      var start = u.button("Start the round", { kind: "primary", size: "lg", after: "next", class: "btn-start-round", disabled: size < 4 });
-      start.addEventListener("click", function () {
+      var saved = readProgress(round);
+      var answered = saved ? saved.answers.filter(function (a) { return a !== undefined; }).length : 0;
+      var start = u.button(saved ? "Start a new round" : "Start the round", { kind: saved ? "ghost" : "primary", size: saved ? null : "lg", after: saved ? null : "next", icon: saved ? "replay" : null, class: "btn-start-round", disabled: size < 4 });
+      function begin() {
         questions = draw(round, Math.random);
         answers = questions.map(function () { return undefined; });
         index = 0;
+        seedBase = String(Math.floor(Math.random() * 1e9));
+        playing = true;
+        saveProgress();
         sound("horn");
         ask();
+      }
+      start.addEventListener("click", function () {
+        if (!saved) { begin(); return; }
+        UI.dialogs.confirm({ title: "Start a new round?", message: "The round you started (" + answered + " of " + saved.questions.length + " answered) will be lost.", confirmLabel: "Start a new round", danger: true })
+          .then(function (yes) { if (yes) begin(); });
       });
+      var resume = saved ? u.button("Carry on", { kind: "primary", size: "lg", after: "next", class: "btn-resume-round" }) : null;
+      if (resume) {
+        resume.addEventListener("click", function () {
+          questions = saved.questions;
+          answers = saved.answers;
+          index = saved.index;
+          seedBase = saved.seed;
+          playing = true;
+          saveProgress();
+          sound("page");
+          ask();
+        });
+      }
       root.appendChild(h("div", { class: "page-narrow round-intro" },
         h("article", { class: "ticket round-ticket" },
           h("p", { class: "ticket-kicker" }, "Practice round"),
@@ -87,9 +207,10 @@
           ] }),
           rec && rec.plays ? h("p", { class: "round-best" }, "Your best: " + rec.best + " of " + rec.of + ".") : null,
           size < 4 ? h("p", { class: "round-wait" }, "There aren't enough questions for this round yet.") : null,
+          saved ? h("p", { class: "round-saved" }, u.icon("replay"), h("span", null, "You have a round in progress: " + answered + " of " + saved.questions.length + " answered.")) : null,
           h("div", { class: "page-actions" },
             u.button("Back to the lot", { kind: "ghost", icon: "back", onClick: function () { app.go("lot"); } }),
-            start))));
+            start, resume))));
       u.focusEl(root.querySelector("h1"), { preventScroll: true });
     }
 
@@ -104,18 +225,25 @@
         onPick: function (value) {
           answers[index] = value;
           next.disabled = false;
+          saveProgress();
         }
       });
       next.addEventListener("click", function () {
         if (answers[index] === undefined) return;
-        if (index < questions.length - 1) { index += 1; sound("page"); ask(); }
+        if (index < questions.length - 1) { index += 1; saveProgress(); sound("page"); ask(); }
         else finish();
       });
-      back.addEventListener("click", function () { if (index > 0) { index -= 1; ask(); } });
+      back.addEventListener("click", function () { if (index > 0) { index -= 1; saveProgress(); ask(); } });
       var quit = u.button("Leave the round", { kind: "link", size: "sm", class: "btn-quit-round" });
       quit.addEventListener("click", function () {
+        if (saveProgress()) {
+          playing = false;
+          if (UI.dialogs) UI.dialogs.toast("Your round is saved. Carry on from the lot any time.", { kind: "ok", icon: "correct" });
+          app.go("lot");
+          return;
+        }
         UI.dialogs.confirm({ title: "Leave the round?", message: "Your answers in this round won't be kept.", confirmLabel: "Leave", danger: true })
-          .then(function (yes) { if (yes) app.go("lot"); });
+          .then(function (yes) { if (yes) { playing = false; app.go("lot"); } });
       });
       root.appendChild(h("div", { class: "page-narrow round-play", "data-shift": q.shift, "data-item": q.item.id },
         h("header", { class: "round-head" },
@@ -132,6 +260,8 @@
       var score = 0;
       questions.forEach(function (q, i) { if (UI.items.isCorrect(q.item, answers[i])) score += 1; });
       var of = questions.length;
+      playing = false;
+      clearProgress();
       var save = FTT.Save;
       var res = save && save.recordRound ? u.safe(function () { return save.recordRound(round.id, score, of); }, null) : null;
       app.refreshChrome();
@@ -188,8 +318,13 @@
     }
 
     intro();
-    return { el: root, title: round.title, focus: function () { u.focusEl(root.querySelector("h1"), { preventScroll: true }); } };
+    return {
+      el: root,
+      title: round.title,
+      focus: function () { u.focusEl(root.querySelector("h1"), { preventScroll: true }); },
+      destroy: function () { global.removeEventListener("beforeunload", beforeUnload); }
+    };
   };
 
-  UI.rounds = { draw: draw };
+  UI.rounds = { draw: draw, progress: progressSummary };
 })(typeof window !== "undefined" ? window : globalThis);

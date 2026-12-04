@@ -14,8 +14,9 @@
  *
  * Rules:
  *   * Takings per item when solved: quick question / true–false 10, What breaks 20, till task
- *     30; solved with no strike on that item adds a tip of 50 % (15, 30, 45).
- *   * Stars per shift: 0 strikes → 3; strikes ≤ ⌈items ÷ 3⌉ → 2; otherwise 1.
+ *     30; solved with no strike and no hint on that item adds a tip of 50 % (15, 30, 45).
+ *   * Stars per shift: 0 strikes → 3; strikes ≤ ⌈items ÷ 3⌉ → 2; otherwise 1. Strikes are wrong
+ *     picks, failed Checks and uses of Show me; a hint is not a strike (it only costs the tip).
  *   * Truck level and rank by shifts done (LEVELS): 0, 4, 8, 12, 16.
  *   * Features: each done shift's feature (FTT.content.FEATURES), plus a practice round's
  *     feature once its best score is at least its pass mark (80 %).
@@ -230,14 +231,14 @@
   // Takings, stars, levels
   // ---------------------------------------------------------------------------
 
-  /** Takings for one solved item: 10 / 20 / 30, plus a 50 % tip when solved with no strike. */
+  /** Takings for one solved item: 10 / 20 / 30, plus a 50 % tip when solved cleanly (no strike, no hint). */
   function takingsFor(itemType, cleanSolve) {
     if (typeof itemType !== "string" || !hasOwn.call(TAKINGS, itemType)) return 0;
     var base = TAKINGS[itemType];
     return cleanSolve === true ? Math.round(base * (1 + TIP_RATE)) : base;
   }
 
-  /** The most a loaded shift can earn (every item solved with no strike); 0 if not loaded. */
+  /** The most a loaded shift can earn (every item solved cleanly); 0 if not loaded. */
   function maxTakingsFor(shift) {
     var s = getShift(shift);
     if (!s || !Array.isArray(s.items)) return 0;

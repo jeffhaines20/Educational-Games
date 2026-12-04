@@ -267,6 +267,34 @@
     try { el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: block || "start" }); } catch (err) { el.scrollIntoView(); }
   }
 
+  /**
+   * Scroll the window just enough to bring `el` into view, without pushing `keep` (default:
+   * `el`) up under the sticky shift bar: new feedback, a hint, Next or a chart below the fold,
+   * while the button that was pressed stays on screen. Smooth unless motion is reduced.
+   * Returns true when `el` and `keep` both fit on screen together.
+   */
+  function reveal(el, keep) {
+    if (!el || !el.getBoundingClientRect || el.isConnected === false) return true;
+    keep = keep && keep.isConnected !== false ? keep : el;
+    var vh = global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+    if (!vh) return true;
+    var bar = document.querySelector(".shift-bar");
+    var top = (bar ? bar.offsetHeight : 0) + 8;
+    var bottom = vh - 12;
+    var r = el.getBoundingClientRect();
+    var k = keep.getBoundingClientRect();
+    if (!r.height && !r.width) return true;   // not displayed
+    var first = Math.min(r.top, k.top);
+    var fits = Math.max(r.bottom, k.bottom) - first <= bottom - top;
+    var delta = 0;
+    if (first < top) delta = first - top;
+    else if (r.bottom > bottom) delta = Math.min(r.bottom - bottom, first - top);
+    if (Math.abs(delta) >= 2) {
+      try { global.scrollBy({ top: delta, behavior: reducedMotion() ? "auto" : "smooth" }); } catch (err) { try { global.scrollBy(0, delta); } catch (e) { /* ignore */ } }
+    }
+    return fits;
+  }
+
   /** Copy text to the clipboard. Resolves true on success (never rejects). */
   function copyText(text) {
     return new Promise(function (resolve) {
@@ -493,6 +521,7 @@
     focusEl: focusEl,
     reducedMotion: reducedMotion,
     scrollIntoView: scrollIntoView,
+    reveal: reveal,
     touchFirst: touchFirst,
     copyText: copyText,
     downloadText: downloadText,

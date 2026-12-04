@@ -313,7 +313,8 @@
         h("h1", null, "Your truck"),
         h("p", { class: "lead" }, "Rosa's old truck is yours now. Give it your own look, or keep it as it is."),
         h("div", { class: "big-choices" }, customise, standard)));
-      u.focusEl(customise, { preventScroll: true });
+      focusNow = function () { u.focusEl(customise, { preventScroll: true }); };
+      focusNow();
     }
 
     function customiseView() {
@@ -327,11 +328,14 @@
         h("div", { class: "page-actions" },
           u.button("Back", { kind: "ghost", icon: "back", onClick: choose }),
           u.button("Open for business", { kind: "primary", size: "lg", icon: "next", class: "btn-open-business", onClick: function () { finish(cz.value()); } }))));
-      cz.focus();
+      // The name field (not on a touch screen: the keyboard would cover the preview).
+      focusNow = function () { if (!cz.focus()) u.focusEl(root.querySelector("h1"), { preventScroll: true }); };
+      focusNow();
     }
 
+    var focusNow = null;
     if (params.mode === "customise") customiseView(); else choose();
-    return { el: root, chrome: false, title: "Your truck", focus: function () { var b = root.querySelector("button, input"); if (b) u.focusEl(b, { preventScroll: true }); } };
+    return { el: root, chrome: false, title: "Your truck", focus: function () { if (focusNow) focusNow(); } };
   };
 
   // ------------------------------------------------------------------------------------

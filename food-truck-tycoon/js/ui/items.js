@@ -8,11 +8,16 @@
  *   FTT.UI.items.quiz(item, { seed, picked, onPick(answer) })   a practice-round question (no feedback)
  *   FTT.UI.items.review(item, answer, { seed })                  that question reviewed afterwards
  *   FTT.UI.items.isCorrect(item, answer)                         answer: option index | true/false
+ *   FTT.UI.items.strikesOf(state) / restoreState(item, saved) / compactState(state, id)
  *
  * Per-item state (kept small; saved inside the shift's `current` after every action):
  *   { s: strikes, h: hints shown, w: [wrong picks], sm: Show me used, ok: solved, t: takings,
- *     lf: bug line found, wl: [wrong lines], fc: failed checks, rs: done in RStudio, sty: [rules] }
- * Strikes: a wrong pick, a hint, Show me, a failed Check (DESIGN §4.4). Runs are free.
+ *     lf: bug line found, wl: [wrong lines], sm2: Show me for the fix, fc: failed checks,
+ *     rs: done in RStudio, sty: [rules] }
+ * Strikes (DESIGN §4.4): a wrong pick, Show me, a failed Check. `s` is always worked out from
+ * those, so a save from before hints stopped being strikes loses its hint strikes on load.
+ * A hint is not a strike: it only costs the item's tip (the tip needs no strike and no hint).
+ * Runs are free.
  */
 (function (global) {
   "use strict";
@@ -41,18 +46,19 @@
     return { s: 0, h: 0, w: [], sm: 0, ok: 0, t: 0 };
   }
 
+  var STATE_KEYS = ["s", "h", "w", "sm", "ok", "t", "lf", "wl", "sm2", "fc", "rs", "sty"];
+
   function loadState(saved) {
     var st = freshState();
     if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-      Object.keys(saved).forEach(function (k) { st[k] = saved[k]; });
+      STATE_KEYS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(saved, k)) st[k] = saved[k]; });
     }
     // A saved state can come from an older version or a hand-edited save: trust nothing.
     var count = function (v) { return Math.max(0, Math.min(999, Math.floor(Number(v) || 0))); };
     var flag = function (v) { return v ? 1 : 0; };
     var plainValues = function (list) {
-      return Array.isArray(list) ? list.filter(function (v) { return typeof v === "string" || (typeof v === "number" && isFinite(v)); }).slice(0, 20) : [];
+      return Array.isArray(list) ? list.filter(function (v) { return typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && isFinite(v)); }).slice(0, 20) : [];
     };
-    st.s = count(st.s);
     st.h = count(st.h);
     st.t = count(st.t);
     st.sm = flag(st.sm);
@@ -62,7 +68,63 @@
     if ("fc" in st) st.fc = count(st.fc);
     if ("wl" in st) st.wl = plainValues(st.wl).filter(function (n) { return typeof n === "number"; });
     if ("sty" in st && !Array.isArray(st.sty)) delete st.sty;
+    st.s = strikesOf(st);
     return st;
+  }
+
+  /** Strikes on one item: wrong picks (answers, lines, fixes), Show me, failed Checks. Not hints. */
+  function strikesOf(st) {
+    if (!st || typeof st !== "object") return 0;
+    var n = function (v) { return Math.max(0, Math.min(999, Math.floor(Number(v) || 0))); };
+    var len = function (v) { return Array.isArray(v) ? Math.min(20, v.length) : 0; };
+    return len(st.w) + len(st.wl) + (st.sm ? 1 : 0) + (st.sm2 ? 1 : 0) + n(st.fc);
+  }
+
+  /** Solved with no strike and no hint: earns the tip. */
+  function isClean(st) {
+    return strikesOf(st) === 0 && !(Number(st && st.h) > 0);
+  }
+
+  /**
+   * A saved item state, checked against the item it is about to be used for: null when it can't
+   * belong to that item (fields of another item type, answers the item doesn't have).
+   */
+  function restoreState(item, saved) {
+    if (!item || !saved || typeof saved !== "object" || Array.isArray(saved)) return null;
+    var type = item.type;
+    var has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k) && saved[k] !== null && saved[k] !== undefined && saved[k] !== 0; };
+    if (type !== "till" && (has("fc") || has("rs") || has("sty"))) return null;
+    if (type !== "bug" && (has("lf") || has("sm2") || (Array.isArray(saved.wl) && saved.wl.length))) return null;
+    var st = loadState(saved);
+    var okValue;
+    if (type === "truefalse") okValue = function (v) { return typeof v === "boolean"; };
+    else if (type === "choice") okValue = function (v) { return typeof v === "number" && v >= 0 && v < (item.options || []).length && v === Math.floor(v); };
+    else if (type === "bug") okValue = function (v) { return typeof v === "number" && v >= 0 && v < (item.fixes || []).length && v === Math.floor(v); };
+    else okValue = function () { return false; };
+    var w = st.w.filter(okValue);
+    if (w.length !== st.w.length) return null;
+    if (type === "bug" && st.wl) {
+      var lines = String(item.code || "").split("\n").length;
+      if (st.wl.some(function (n) { return n < 1 || n > lines || n === item.broken; })) return null;
+    }
+    st.s = strikesOf(st);
+    return st;
+  }
+
+  /** The state as saved: only what isn't a default, plus the item's id (resume by id). */
+  function compactState(st, id) {
+    var out = {};
+    if (id) out.id = String(id);
+    out.s = strikesOf(st);
+    out.h = Math.max(0, Number(st.h) || 0);
+    out.ok = st.ok ? 1 : 0;
+    out.t = Math.max(0, Number(st.t) || 0);
+    if (Array.isArray(st.w) && st.w.length) out.w = st.w.slice(0, 20);
+    if (Array.isArray(st.wl) && st.wl.length) out.wl = st.wl.slice(0, 20);
+    ["sm", "sm2", "lf", "rs"].forEach(function (k) { if (st[k]) out[k] = 1; });
+    if (st.fc) out.fc = st.fc;
+    if (Array.isArray(st.sty) && st.sty.length) out.sty = st.sty.slice(0, 4);
+    return out;
   }
 
   function sound(name, arg) { if (UI.sound) UI.sound.play(name, arg); }
@@ -82,19 +144,32 @@
 
   function feedbackBox() {
     var el = h("div", { class: "feedback", role: "status", "aria-live": "polite" });
+    var kind = null;
+    var stale = false;
     return {
       el: el,
-      show: function (kind, title, body) {
+      show: function (k, title, body) {
         u.clear(el);
-        el.className = "feedback feedback-" + kind;
-        var icon = kind === "ok" ? "correct" : kind === "bad" ? "wrong" : kind === "warn" ? "warn" : "info";
+        kind = k;
+        stale = false;
+        el.className = "feedback feedback-" + k;
+        var icon = k === "ok" ? "correct" : k === "bad" ? "wrong" : k === "warn" ? "warn" : "info";
         el.appendChild(h("div", { class: "feedback-inner" },
           h("span", { class: "feedback-icon", "aria-hidden": "true" }, u.icon(icon)),
           h("div", { class: "feedback-text" },
             title ? h("p", { class: "feedback-title" }, title) : null,
             body ? (typeof body === "string" || Array.isArray(body) ? richBlock(body) : body) : null)));
       },
-      clear: function () { u.clear(el); el.className = "feedback"; }
+      clear: function () { u.clear(el); el.className = "feedback"; kind = null; stale = false; },
+      kind: function () { return kind; },
+      /** Keep a verdict on screen but mark it as out of date (the script has changed since). */
+      stale: function (note) {
+        if (!kind || stale) return;
+        stale = true;
+        el.classList.add("is-stale");
+        var text = el.querySelector(".feedback-text");
+        if (text) text.insertBefore(h("p", { class: "feedback-stale-note" }, note), text.firstChild);
+      }
     };
   }
 
@@ -108,33 +183,49 @@
         typeof content === "string" || Array.isArray(content) ? richBlock(content) : content));
   }
 
-  /** "Ask Rosa": reveals hints one at a time (each a strike). */
+  var TIP_NOTE = {
+    choice: "A hint costs this question's tip, nothing more.",
+    truefalse: "A hint costs this question's tip, nothing more.",
+    till: "A hint costs this task's tip, nothing more.",
+    bug: "A hint costs the tip for this fix, nothing more."
+  };
+
+  /** "Ask Rosa": reveals hints one at a time. A hint is not a strike; it only costs the tip. */
   function hintsPanel(item, st, onHint) {
     var list = Array.isArray(item.hints) ? item.hints.filter(Boolean) : [];
     if (!u.hintsOn() || !list.length) return { el: null, refresh: function () {}, lock: function () {} };
     var shown = h("div", { class: "hint-list" });
     var btn = u.button("Ask Rosa", { kind: "ghost", icon: "hint", class: "btn-hint" });
-    var note = h("span", { class: "hint-note" }, "Each hint counts as a strike.");
+    var note = h("span", { class: "hint-note" });
     var row = h("div", { class: "hint-row" }, btn, note);
     var el = h("div", { class: "hints" }, row, shown);
+    var rendered = 0;
     function refresh() {
-      u.clear(shown);
-      for (var i = 0; i < Math.min(st.h, list.length); i++) {
-        shown.appendChild(rosaSays(list[i], "hint-bubble"));
-      }
+      var want = Math.min(st.h, list.length);
+      if (want < rendered) { u.clear(shown); rendered = 0; }
+      for (; rendered < want; rendered++) shown.appendChild(rosaSays(list[rendered], "hint-bubble"));
       var left = list.length - Math.min(st.h, list.length);
       btn.hidden = left <= 0 || !!st.ok;
       note.hidden = btn.hidden;
+      // True either way: before any strike or hint the tip is still there to lose; after one, it has gone.
+      note.textContent = isClean(st) ? (TIP_NOTE[item.type] || TIP_NOTE.choice) : "No tip on this one now, so hints are free.";
       u.setLabel(btn, st.h > 0 ? "Another hint (" + (st.h + 1) + " of " + list.length + ")" : list.length > 1 ? "Ask Rosa (1 of " + list.length + ")" : "Ask Rosa");
     }
     btn.addEventListener("click", function () {
       if (st.ok || st.h >= list.length) return;
       st.h += 1;
-      st.s += 1;
       sound("hint");
       refresh();
-      u.announce("Rosa says: " + rich.plainText(list[st.h - 1]));
+      var bubble = shown.lastChild;
       onHint();
+      if (btn.hidden) {
+        // That was the last hint and its button has gone: focus moves to the hint itself.
+        u.focusEl(bubble, { preventScroll: true });
+        u.reveal(bubble);
+      } else {
+        u.announce("Rosa says: " + rich.plainText(list[st.h - 1]));
+        u.reveal(bubble, btn);
+      }
     });
     refresh();
     return { el: el, refresh: refresh, lock: function () { btn.hidden = true; note.hidden = true; } };
@@ -296,6 +387,8 @@
     }
 
     function changed(type) {
+      st.s = strikesOf(st);
+      hints.refresh();
       if (ctx.onUpdate) ctx.onUpdate(st, { type: type });
     }
 
@@ -309,7 +402,6 @@
       var btn = u.button("Show me", { kind: "ghost", icon: "idea", class: "btn-showme" });
       btn.addEventListener("click", function () {
         st.sm = 1;
-        st.s += 1;
         sound("reveal");
         markShowMe();
         changed("showme");
@@ -327,12 +419,12 @@
           b.btn.querySelector(".opt-state").textContent = "Right answer";
         }
       });
-      showMeRow.appendChild(h("p", { class: "showme-note" }, "The right answer is marked. Read why, then pick it."));
+      showMeRow.appendChild(h("p", { class: "showme-note" }, "The right answer is marked. Pick it to see why it's right."));
     }
 
     function finish(entry, restoring) {
       st.ok = 1;
-      if (!restoring) st.t = takingsFor(item.type, st.s === 0);
+      if (!restoring) st.t = takingsFor(item.type, isClean(st));
       buttons.forEach(function (b) {
         if (b === entry) setState(b, "is-correct", "correct");
         else if (st.w.indexOf(b.choice.value) < 0) { b.btn.setAttribute("aria-disabled", "true"); b.btn.classList.add("is-off"); }
@@ -348,7 +440,7 @@
       if (ex) after.appendChild(ex);
       if (!restoring) {
         sound("correct");
-        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: st.s === 0 });
+        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: isClean(st) });
         changed("solved");
       }
     }
@@ -359,12 +451,13 @@
       if (btn.getAttribute("aria-disabled") === "true") return;
       if (c.correct) { finish(entry, false); return; }
       st.w.push(c.value);
-      st.s += 1;
       setState(entry, "is-wrong", "not right");
       sound("wrong");
       fb.show("bad", item.type === "truefalse" ? "Not quite." : "Not this one.", c.why || "Have another look.");
       maybeShowMe();
       changed("strike");
+      // The verdict (and Show me) appear below the answers: bring them into view, keeping the pick.
+      u.reveal(fb.el, btn);
     }
 
     // Restore a saved state.
@@ -420,7 +513,11 @@
     if (hints.el) root.appendChild(hints.el);
     root.appendChild(after);
 
-    function changed(type) { if (ctx.onUpdate) ctx.onUpdate(st, { type: type }); }
+    function changed(type) {
+      st.s = strikesOf(st);
+      hints.refresh();
+      if (ctx.onUpdate) ctx.onUpdate(st, { type: type });
+    }
 
     function renderPanel() {
       u.clear(panelHolder);
@@ -473,13 +570,13 @@
         group.appendChild(btn);
       });
       stepHolder.appendChild(group);
-      if (st.sm2) showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Read why, then pick it."));
+      if (st.sm2) showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Pick it to see why it works."));
       else offerShowMe(st.w.length, function () {
         st.sm2 = 1;
         var right = stepHolder.querySelector('.option[data-correct="1"]');
         if (right) { right.classList.add("is-shown"); right.querySelector(".opt-state").textContent = "Right answer"; u.focusEl(right); }
         u.clear(showMeRow);
-        showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Read why, then pick it."));
+        showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Pick it to see why it works."));
       });
     }
 
@@ -488,7 +585,6 @@
       var btn = u.button("Show me", { kind: "ghost", icon: "idea", class: "btn-showme" });
       btn.addEventListener("click", function () {
         if (!st.lf) st.sm = 1;
-        st.s += 1;
         sound("reveal");
         reveal();
         changed("showme");
@@ -508,11 +604,12 @@
         changed("step");
         var first = stepHolder.querySelector(".option");
         if (first) u.focusEl(first, { preventScroll: true });
+        // Step 2 and the verdict sit below Barry's script: bring them up, keeping step 2's start.
+        u.reveal(fb.el, stepHolder);
         return;
       }
       if (st.wl.indexOf(n) >= 0) return;
       st.wl.push(n);
-      st.s += 1;
       sound("wrong");
       fb.show("bad", "Line " + n + " does what it says.", "The mistake is somewhere else. Compare each line with what R printed.");
       renderPanel();
@@ -520,6 +617,7 @@
       changed("strike");
       var next = panelHolder.querySelector(".code-line-pick");
       if (next) u.focusEl(next, { preventScroll: true });
+      u.reveal(fb.el, panelHolder.querySelector(".breaks-script") || next);
     }
 
     function pickFix(i, btn) {
@@ -527,19 +625,19 @@
       var f = fixes[i] || {};
       if (f.correct) { solve(false); return; }
       st.w.push(i);
-      st.s += 1;
       sound("wrong");
       fb.show("bad", "That fix doesn't work.", f.why || null);
       renderStep();
       changed("strike");
       var next = stepHolder.querySelector('.option:not([aria-disabled="true"])');
       if (next) u.focusEl(next, { preventScroll: true });
+      u.reveal(fb.el, stepHolder);
     }
 
     function solve(restoring) {
       st.ok = 1;
       st.lf = 1;
-      if (!restoring) st.t = takingsFor("bug", st.s === 0);
+      if (!restoring) st.t = takingsFor("bug", isClean(st));
       var right = fixes.filter(function (f) { return f.correct; })[0] || { text: "" };
       u.clear(panelHolder);
       u.clear(stepHolder);
@@ -555,7 +653,7 @@
       if (ex) after.appendChild(ex);
       if (!restoring) {
         sound("correct");
-        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: st.s === 0 });
+        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: isClean(st) });
         changed("solved");
       }
     }
@@ -719,6 +817,10 @@
     var busy = false;
     var draftTimer = null;
     var offStatus = null;
+    var consoleMode = "idle";   // idle | busy | result: what the console shows
+    var idleNote = null;        // the idle console's message, when it isn't the usual one
+    var settingCode = false;    // the game itself is changing the editor (Show me, Start again)
+    var MOD = UI.Editor ? UI.Editor.modKey : "Ctrl";
 
     root.appendChild(typeTag(item));
     var promptEl = h("div", { class: "item-prompt", id: u.uid("prompt") }, richBlock(item.prompt, "prompt-rich"));
@@ -731,15 +833,16 @@
     if (item.files && item.files.length) session.push(h("span", { class: "sess-part" }, "In your working folder: ", item.files.map(function (f, i) { return [i ? ", " : "", h("code", { class: "inline-code" }, f)]; })));
     if (session.length) root.appendChild(h("p", { class: "till-session" }, u.icon("data"), h("span", null, session)));
 
-    // RStudio-like panes: script, console, plots.
+    // RStudio-like panes: script, console, plots. Run and Check sit in the script's header bar,
+    // but come after the editor in the page, so Esc then Tab out of the script reaches them.
     var editorHost = h("div", { class: "editor-host" });
-    var runBtn = u.button("Run", { kind: "ghost", size: "sm", icon: "run", class: "btn-run", title: "Run the whole script (" + (UI.Editor ? UI.Editor.modKey : "Ctrl") + "+Enter). Runs are free." });
-    var checkBtn = u.button("Check my answer", { kind: "primary", size: "sm", icon: "check", class: "btn-check" });
+    var runBtn = u.button("Run", { kind: "ghost", size: "sm", icon: "run", class: "btn-run", title: "Run the whole script (" + MOD + "+Enter). Runs are free." });
+    var checkBtn = u.button("Check my answer", { kind: "primary", size: "sm", icon: "check", class: "btn-check", title: "Run your script and grade it (" + MOD + "+Shift+Enter)." });
     var scriptPane = h("section", { class: "pane pane-script", "aria-label": "Script" },
       h("div", { class: "pane-head" },
-        h("span", { class: "pane-tab" }, u.icon("script"), h("span", null, scriptName(item, ctx))),
-        h("span", { class: "pane-tools" }, runBtn, checkBtn)),
-      editorHost);
+        h("span", { class: "pane-tab" }, u.icon("script"), h("span", null, scriptName(item, ctx)))),
+      editorHost,
+      h("div", { class: "pane-tools script-tools" }, runBtn, checkBtn));
     var consoleBody = h("div", { class: "console-body" });
     var chip = rc.status.chip();
     var consolePane = h("section", { class: "pane pane-console", "aria-label": "Console" },
@@ -769,34 +872,56 @@
     var after = h("div", { class: "item-after" });
     root.appendChild(after);
 
-    function changed(type) { if (ctx.onUpdate) ctx.onUpdate(st, { type: type }); }
+    function changed(type) {
+      st.s = strikesOf(st);
+      hints.refresh();
+      if (ctx.onUpdate) ctx.onUpdate(st, { type: type });
+    }
 
-    function consoleIdle() {
+    /** The console before anything has run (or after Show me): what to do next. */
+    function consoleIdle(note) {
+      consoleMode = "idle";
+      idleNote = note || null;
       u.clear(consoleBody);
+      if (rc.status.get() === "failed" && !st.ok) {
+        consoleBody.appendChild(h("p", { class: "console-hint console-unavailable" },
+          "R isn't available in this browser, so Run and Check can't work here. Use ",
+          h("strong", null, "Try it in RStudio"), " below: this task works the same way there."));
+        return;
+      }
+      if (note) { consoleBody.appendChild(h("p", { class: "console-hint" }, note)); return; }
       consoleBody.appendChild(h("p", { class: "console-hint" },
         "Press ", h("strong", null, "Run"), " to try your script — runs are free. ",
         h("strong", null, "Check my answer"), " runs it and grades it."));
     }
 
-    function showResult(res) {
+    function showResult(res, ranCode) {
+      consoleMode = "result";
       u.clear(consoleBody);
       // Like RStudio: text in the console, charts in the Plots pane only.
       consoleBody.appendChild(rc.result(res, { plots: false }));
       var pics = res && Array.isArray(res.plots) ? res.plots : [];
       u.clear(plotsBody);
-      var pv = rc.plots(pics);
+      var pv = rc.plots(pics, { code: ranCode });
       if (pv) { plotsBody.appendChild(pv); plotsPane.hidden = false; }
       else plotsPane.hidden = true;
+      return !!pv;
     }
 
+    /** While R runs, Run and Check stay focusable (aria-disabled, not disabled): focus stays put. */
     function setBusy(on, label) {
       busy = on;
-      runBtn.disabled = on;
-      checkBtn.disabled = on || !!st.ok;
+      [runBtn, checkBtn].forEach(function (b) {
+        if (on) b.setAttribute("aria-disabled", "true");
+        else b.removeAttribute("aria-disabled");
+      });
+      checkBtn.disabled = !!st.ok;
       root.classList.toggle("is-busy", on);
-      if (on && label) {
+      if (on) {
+        consoleMode = "busy";
         u.clear(consoleBody);
-        consoleBody.appendChild(h("p", { class: "console-hint console-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("span", null, label)));
+        consoleBody.appendChild(label ? h("p", { class: "console-hint console-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("span", null, label))
+          : rc.status.waitNote("Starting R… your script runs as soon as it's ready."));
       }
     }
 
@@ -807,15 +932,16 @@
     /** Wait for R, then call fn(R). Shows the fallback if R can't start. */
     function withR(fn) {
       var R = runner();
-      if (!R) { showFallback(); return Promise.resolve(null); }
+      if (!R) { showFallback(); consoleIdle(); return Promise.resolve(null); }
       var s = rc.status.get();
-      if (s === "failed") { showFallback(); return Promise.resolve(null); }
-      setBusy(true, s === "ready" ? "Running…" : "Starting R… your script runs as soon as it's ready.");
+      if (s === "failed") { showFallback(); consoleIdle(); return Promise.resolve(null); }
+      setBusy(true, s === "ready" ? "Running…" : null);
       return rc.status.whenReady().then(function (ok) {
         if (!ok) { setBusy(false); consoleIdle(); showFallback(); return null; }
         if (rc.status.get() !== "busy") setBusy(true, "Running…");
         return Promise.resolve(fn(R)).then(function (res) { setBusy(false); return res; }, function (err) {
           setBusy(false);
+          consoleMode = "result";
           u.clear(consoleBody);
           consoleBody.appendChild(h("p", { class: "run-problem" }, "R couldn't run this script. Try again."));
           if (global.console) console.warn("[Food Truck Tycoon] run failed", err);
@@ -824,14 +950,35 @@
       });
     }
 
-    function run() {
+    /** A Check verdict no longer matches the script once it changes or runs again. */
+    function verdictOutOfDate() {
+      if (st.ok) return;
+      var kind = fb.kind();
+      if (kind === "warn") fb.clear();
+      else if (kind === "bad") fb.stale("From your last Check. Press Check my answer again to see if it passes now.");
+    }
+
+    /** Bring new output (or a new chart) into view, keeping the button that was pressed on screen. */
+    function showOutput(hasPlot, from) {
+      var keep = from && !u.touchFirst() ? from : null;
+      var target = hasPlot ? plotsPane : consolePane;
+      var go = function () { u.reveal(target, keep || target); };
+      var img = hasPlot ? plotsBody.querySelector("img") : null;
+      if (img && !img.complete && img.decode) img.decode().then(go, go);
+      else go();
+    }
+
+    function run(from) {
       if (busy) return;
       sound("run");
-      withR(function (R) { return R.run({ code: code(), setup: item.setup, files: item.files }); }).then(function (res) {
+      verdictOutOfDate();
+      var ran = code();
+      withR(function (R) { return R.run({ code: ran, setup: item.setup, files: item.files }); }).then(function (res) {
         if (!res) return;
-        showResult(res);
+        var hasPlot = showResult(res, ran);
         if (res.problem === "unavailable") showFallback();
-        u.announce(res.problem ? rc.problemText(res.problem) : "Ran your script. " + (res.hadError ? "R printed an error." : "Output is in the console."));
+        u.announce(res.problem ? rc.problemText(res.problem) : "Ran your script. " + (res.hadError ? "R printed an error." : hasPlot ? "Your chart is in the Plots pane." : "Output is in the console."));
+        showOutput(hasPlot, from);
       });
     }
 
@@ -843,17 +990,19 @@
       return "Not quite yet.";
     }
 
-    function check() {
+    function check(from) {
       if (busy || st.ok) return;
       var R = runner();
-      if (!R || typeof R.check !== "function") { showFallback(); return; }
+      if (!R || typeof R.check !== "function") { showFallback(); consoleIdle(); return; }
       sound("run");
-      withR(function (r) { return r.check({ code: code(), setup: item.setup, files: item.files, checks: item.checks }); }).then(function (res) {
+      var ran = code();
+      withR(function (r) { return r.check({ code: ran, setup: item.setup, files: item.files, checks: item.checks }); }).then(function (res) {
         if (!res) return;
-        showResult(res);
+        showResult(res, ran);
         if (res.problem === "blank" || res.problem === "unavailable" || res.problem === "timeout") {
           fb.show("warn", res.problem === "blank" ? "Fill in the blank first." : "That didn't run.", rc.problemText(res.problem));
           if (res.problem === "unavailable") showFallback();
+          u.reveal(fb.el, from && !u.touchFirst() ? from : fb.el);
           return;
         }
         if (res.passed && !res.problem) {
@@ -861,13 +1010,23 @@
           return;
         }
         st.fc += 1;
-        st.s += 1;
         sound("wrong");
         fb.show("bad", "Not yet.", res.failure || (res.problem ? rc.problemText(res.problem) : firstFailure(res)));
         if (res.setupError && global.console) console.warn("[Food Truck Tycoon] setup problem in " + item.id + ":", res.setupError);
         renderShowMe();
         changed("strike");
+        // The verdict (and Show me) sit below the panes: bring them up, keeping Check on screen.
+        u.reveal(showMeRow.firstChild ? showMeRow : fb.el, from && !u.touchFirst() ? from : fb.el);
       });
+    }
+
+    /** The game puts code in the editor (Show me, Start again) without it counting as an edit. */
+    function putCode(value) {
+      if (!editor) return;
+      settingCode = true;
+      try { editor.setValue(value); } finally { settingCode = false; }
+      clearTimeout(draftTimer);
+      writeDraft(key, value);
     }
 
     function renderShowMe() {
@@ -880,10 +1039,13 @@
       var btn = u.button("Show me the answer", { kind: "ghost", icon: "idea", class: "btn-showme" });
       btn.addEventListener("click", function () {
         st.sm = 1;
-        st.s += 1;
         sound("reveal");
-        if (editor) editor.setValue(item.solution);
-        writeDraft(key, item.solution);
+        putCode(item.solution);
+        // The old verdict and the old output were about the old script: clear them.
+        fb.clear();
+        u.clear(plotsBody);
+        plotsPane.hidden = true;
+        consoleIdle("Rosa's answer is in the editor. Press Run to see what it prints, or Check my answer.");
         renderShowMe();
         changed("showme");
         if (editor) editor.focus();
@@ -899,7 +1061,7 @@
         h("p", { class: "pane-label" }, "Rosa's answer"), rc.code(item.solution || ""),
         item.solution ? rc.snippet(item.solution, item.setup, item.files, { label: "What it prints" }) : null);
       var showBtn = u.button("Show Rosa's answer", { kind: "ghost", icon: "idea", class: "btn-fallback-answer" });
-      showBtn.addEventListener("click", function () { solutionBox.hidden = false; showBtn.hidden = true; });
+      showBtn.addEventListener("click", function () { solutionBox.hidden = false; showBtn.hidden = true; u.focusEl(solutionBox, { preventScroll: true }); });
       var doneBtn = u.button("I've done it in RStudio", { kind: "ghost", icon: "check", class: "btn-fallback-done" });
       doneBtn.addEventListener("click", function () {
         st.rs = 1;
@@ -907,8 +1069,9 @@
       });
       var retry = u.button("Try starting R again", { kind: "link", icon: "replay", class: "btn-fallback-retry" });
       retry.addEventListener("click", function () {
+        u.focusEl(runBtn, { preventScroll: true });
         u.clear(fallback);
-        setBusy(true, "Starting R…");
+        setBusy(true, null);
         rc.status.start().then(function (ok) {
           setBusy(false);
           consoleIdle();
@@ -927,16 +1090,18 @@
     function solve(res, restoring) {
       st.ok = 1;
       if (!restoring) {
-        st.t = st.rs ? 0 : takingsFor("till", st.s === 0);
+        st.t = st.rs ? 0 : takingsFor("till", isClean(st));
         if (res && Array.isArray(res.style) && res.style.length) st.sty = res.style.map(function (r) { return { rule: r.rule, line: r.line }; }).slice(0, 4);
       }
       checkBtn.disabled = true;
+      checkBtn.removeAttribute("aria-disabled");
       u.setLabel(checkBtn, "Done");
       u.clear(showMeRow);
       u.clear(fallback);
       hints.lock();
       if (st.rs) fb.show("ok", "Marked as done in RStudio.", "Compare your script with Rosa's answer below.");
       else fb.show("ok", st.s === 0 ? "Passed, first time!" : "Passed.", st.sm ? "That's Rosa's answer — make sure each line makes sense to you." : "Every check passed.");
+      if (consoleMode === "idle") consoleIdle();
       u.clear(styleHolder);
       var note = styleReminder(st.sty);
       if (note) styleHolder.appendChild(note);
@@ -952,7 +1117,7 @@
       if (ex) after.appendChild(ex);
       if (!restoring) {
         sound("correct");
-        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: st.s === 0, rstudio: !!st.rs });
+        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: isClean(st), rstudio: !!st.rs });
         changed("solved");
       }
     }
@@ -963,8 +1128,10 @@
         value: initial,
         label: "R script for this task",
         describedBy: promptEl.id,
-        onRun: run,
+        onRun: function () { run(null); },
+        onCheck: function () { check(null); },
         onChange: function (value) {
+          if (!settingCode) verdictOutOfDate();
           clearTimeout(draftTimer);
           draftTimer = setTimeout(function () { writeDraft(key, value); }, 400);
         }
@@ -972,15 +1139,15 @@
     } else {
       editorHost.appendChild(h("pre", { class: "code-fallback" }, initial));
     }
-    runBtn.addEventListener("click", run);
-    checkBtn.addEventListener("click", check);
+    runBtn.addEventListener("click", function () { run(runBtn); });
+    checkBtn.addEventListener("click", function () { check(checkBtn); });
     rstudioBtn.addEventListener("click", function () { rstudioDialog(item, ctx); });
     resetBtn.addEventListener("click", function () {
       if (!editor) return;
       var D = UI.dialogs;
       var doReset = function () {
-        editor.setValue(String(item.starter || ""));
-        writeDraft(key, String(item.starter || ""));
+        putCode(String(item.starter || ""));
+        verdictOutOfDate();
         editor.focus();
       };
       if (D && editor.getValue() !== String(item.starter || "")) {
@@ -991,11 +1158,12 @@
     consoleIdle();
     offStatus = rc.status.on(function (status) {
       if (status === "failed" && !st.ok) showFallback();
+      // The idle console says whether Run can work; keep that true as R's status changes.
+      if (consoleMode === "idle" && (status === "failed" || status === "ready")) consoleIdle(idleNote);
     });
     if (rc.status.get() === "failed" && !st.ok) showFallback();
     if (st.ok) solve(null, true);
     else renderShowMe();
-    if (st.ok && st.fc === 0 && !st.sty) { /* nothing more to restore */ }
 
     return {
       el: root,
@@ -1133,6 +1301,10 @@
     review: review,
     isCorrect: isCorrect,
     takingsFor: takingsFor,
+    strikesOf: strikesOf,
+    isClean: isClean,
+    restoreState: restoreState,
+    compactState: compactState,
     assignedNames: assignedNames,
     rScript: rScript,
     rstudioDialog: rstudioDialog,

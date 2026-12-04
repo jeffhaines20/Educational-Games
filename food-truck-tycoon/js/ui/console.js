@@ -5,12 +5,14 @@
  *                                    tabs and spacing exactly as R printed them)
  *   code(code, opts)                 a static script with line numbers and light R colouring;
  *                                    opts: { broken: n, fixed: n, pickable, onPick(n), label, startLine }
- *   plots(list, opts)                plot images (data URLs from the runner)
+ *   plots(list, opts)                plot images (data URLs from the runner); opts.code (the script
+ *                                    that drew them) gives each one alt text; a tap opens it full size
  *   result(runResult, opts)          problem message + transcript + plots for a Run / Check
  *   snippet(code, setup, files, o)   the recorded R 4.3.3 output of a content snippet
  *                                    (FTT.content.output) with a "Run it" fallback
  *   fixedCode(code, line, fix)       code with line `line` replaced by `fix` (verbatim)
- *   status: { get, on(fn) → off, start, label, chip() }   R loading status for the chip
+ *   status: { get, on(fn) → off, start, label, chip(), waitNote(text), elapsed() }   R loading
+ *                                    status for the chip; a slow start shows its seconds and why
  *
  * Every string is set with textContent.
  */
@@ -30,6 +32,10 @@
   var lastStatus = null;
   var lastDetail = null;
   var startRequested = false;
+  var loadingSince = null;   // when R started loading (ms), for "12 s so far"
+  var tickers = [];
+  var tickTimer = null;
+  var SLOW_AFTER = 4;        // seconds before a slow start says more
 
   function runner() {
     var R = FTT.R;
@@ -42,9 +48,40 @@
     return u.safe(function () { return R.status(); }, "failed") || "idle";
   }
 
+  /** Whole seconds R has been loading (0 when it isn't loading). */
+  function elapsed() {
+    if (get() !== "loading") return 0;
+    if (loadingSince === null) loadingSince = Date.now();
+    return Math.max(0, Math.floor((Date.now() - loadingSince) / 1000));
+  }
+
+  /** Call fn every second while R is loading. Returns a function that stops it. */
+  function onTick(fn) {
+    tickers.push(fn);
+    if (get() === "loading") startTicking();
+    return function () {
+      var i = tickers.indexOf(fn);
+      if (i >= 0) tickers.splice(i, 1);
+    };
+  }
+
+  function startTicking() {
+    if (tickTimer) return;
+    tickTimer = setInterval(function () {
+      if (get() !== "loading") { clearInterval(tickTimer); tickTimer = null; }
+      tickers.slice().forEach(function (fn) { u.safe(fn); });
+    }, 1000);
+  }
+
   function emit(status, detail) {
     lastStatus = status;
     lastDetail = detail || null;
+    if (status === "loading") {
+      if (loadingSince === null) loadingSince = Date.now();
+      startTicking();
+    } else {
+      loadingSince = null;
+    }
     listeners.slice().forEach(function (fn) { u.safe(function () { fn(status, detail || null); }); });
   }
 
@@ -113,28 +150,83 @@
   };
 
   function label(status) {
+    if (status === "loading" && lastDetail && lastDetail.phase === "restart") return "Restarting R…";
     return LABELS[status] || LABELS.idle;
+  }
+
+  /** The chip's short form on a phone: "R" and a mark (its full text stays for screen readers). */
+  function shortLabel(status) {
+    var mark = status === "ready" ? u.icon("correct") : status === "failed" ? u.icon("wrong") : null;
+    return [h("span", null, status === "loading" || status === "busy" ? "R…" : "R"), mark];
   }
 
   /** A status chip that keeps itself up to date while it is on the page. */
   function chip(opts) {
     opts = opts || {};
-    var text = h("span", { class: "rchip-text" });
+    var text = h("span", { class: "rchip-text", role: "status", "aria-live": "polite" });
+    var short = h("span", { class: "rchip-short", "aria-hidden": "true" });
+    var time = h("span", { class: "rchip-time", "aria-hidden": "true" });
     var dot = h("span", { class: "rchip-dot", "aria-hidden": "true" });
-    var el = h("span", { class: "rchip", role: "status", "aria-live": "polite" }, dot, text);
+    var el = h("span", { class: "rchip" }, dot, text, short, time);
     var everConnected = false;
-    function paint(status) {
-      if (everConnected && !el.isConnected) { off(); return; }
+    var shownLabel = null;
+    function alive() {
+      if (everConnected && !el.isConnected) { off(); offTick(); return false; }
       if (el.isConnected) everConnected = true;
+      return true;
+    }
+    function paintTime() {
+      var s = elapsed();
+      time.textContent = s >= SLOW_AFTER ? " " + s + " s" : "";
+      // Only a real change of wording is announced (the seconds are not).
+      var l = label(get());
+      if (l !== shownLabel) { shownLabel = l; text.textContent = l; }
+    }
+    function paint(status) {
+      if (!alive()) return;
       el.setAttribute("data-status", status);
-      text.textContent = label(status);
+      shownLabel = label(status);
+      text.textContent = shownLabel;
+      u.clear(short);
+      u.append(short, shortLabel(status));
+      paintTime();
       el.title = status === "failed"
         ? "R couldn't start. You can still answer the questions; till tasks offer Try it in RStudio."
-        : status === "loading" ? "R runs inside your browser. It downloads once, then starts quickly." : "";
+        : status === "loading" ? "R runs inside your browser. It downloads once (about 14 MB), then starts quickly." : "";
     }
     var off = on(function (status) { paint(status); });
+    var offTick = onTick(function () { if (alive()) paintTime(); });
     paint(get());
     if (opts.start) start();
+    return el;
+  }
+
+  /**
+   * "Starting R…" for the till's console. After a few seconds it says why it's slow (the
+   * download) and counts the seconds, so a slow connection doesn't look like a frozen game.
+   */
+  function waitNote(text) {
+    var more = h("span", { class: "wait-more" });
+    var time = h("span", { class: "wait-time", "aria-hidden": "true" });
+    var el = h("p", { class: "console-hint console-wait" },
+      h("span", { class: "spinner", "aria-hidden": "true" }),
+      h("span", { class: "wait-text" }, h("span", null, text || "Starting R…"), more, time));
+    var connected = false;
+    var told = false;
+    function paint() {
+      if (connected && !el.isConnected) { stop(); return; }
+      if (el.isConnected) connected = true;
+      var s = elapsed();
+      if (s < SLOW_AFTER || get() !== "loading") { time.textContent = ""; return; }
+      if (!told) {
+        told = true;
+        more.textContent = " R runs inside your browser and downloads once (about 14 MB), so the first start can take a minute on a slow connection.";
+        u.announce("R is still downloading. The first start can take a minute.");
+      }
+      time.textContent = " " + s + " s so far.";
+    }
+    var stop = onTick(paint);
+    paint();
     return el;
   }
 
@@ -254,14 +346,98 @@
     return pre;
   }
 
-  /** Plot images. */
+  // Functions that start a new chart, and functions that add to the chart already drawn.
+  var NEW_PLOT = /^(plot|hist|barplot|boxplot|pie|dotchart|stripchart|mosaicplot|spineplot|pairs|coplot|curve|matplot|image|contour|filled\.contour|persp|qqnorm|sunflowerplot|symbols|smoothScatter|heatmap|plot\.new|plot\.default)$/;
+  var ADD_PLOT = /^(lines|points|abline|text|legend|title|axis|mtext|grid|polygon|rect|segments|arrows|box|rug|qqline|matlines|matpoints)$/;
+
+  /** Top-level statements of a script (a call spread over lines counts once), comments removed. */
+  function statements(src) {
+    var out = [];
+    var buf = "";
+    var depth = 0;
+    String(src == null ? "" : src).split("\n").forEach(function (line) {
+      var code = line.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|#.*$/g, function (m, str) { return str || ""; });
+      var bare = code.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
+      buf += (buf ? " " : "") + code.trim();
+      depth = Math.max(0, depth + (bare.match(/[([{]/g) || []).length - (bare.match(/[)\]}]/g) || []).length);
+      if (depth === 0 && buf.trim()) { out.push(buf.replace(/\s+/g, " ").trim()); buf = ""; }
+    });
+    if (buf.trim()) out.push(buf.replace(/\s+/g, " ").trim());
+    return out;
+  }
+
+  /** "new" if a statement draws a chart, "add" if it adds to one, else null. */
+  function plotKind(stmt) {
+    var bare = stmt.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "\"\"");
+    var re = /(^|[^A-Za-z0-9._$@])([A-Za-z.][A-Za-z0-9._]*)\s*\(/g;
+    var m, kind = null;
+    while ((m = re.exec(bare))) {
+      if (NEW_PLOT.test(m[2])) return "new";
+      if (ADD_PLOT.test(m[2])) kind = "add";
+    }
+    return kind;
+  }
+
+  function clip(text, n) { return text.length > n ? text.slice(0, n - 1) + "…" : text; }
+
+  /**
+   * Alt text for each chart a script drew: the line of code that drew it (and what was added to
+   * it), so a screen reader hears what the chart is of. Falls back to a plain description.
+   */
+  function plotAlts(code, count) {
+    var charts = [];
+    statements(code).forEach(function (s) {
+      var kind = plotKind(s);
+      if (kind === "new") charts.push({ main: s, extra: [] });
+      else if (kind === "add" && charts.length) charts[charts.length - 1].extra.push(s);
+    });
+    var describe = function (c) { return clip(c.main, 160) + (c.extra.length ? ", then " + clip(c.extra.join("; "), 120) : ""); };
+    var out = [];
+    for (var i = 0; i < count; i++) {
+      if (charts.length === count) out.push("Chart drawn by R from: " + describe(charts[i]));
+      else if (count === 1 && charts.length) out.push("Chart drawn by R from: " + clip(charts.map(describe).join("; "), 300));
+      else out.push(null);
+    }
+    return out;
+  }
+
+  /** A small "expand" mark for the full-size button (drawn here: no icon licence needed). */
+  function expandMark() {
+    return u.svg("svg", { viewBox: "0 0 24 24", class: "icon", "aria-hidden": "true", focusable: "false" },
+      u.svg("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", fill: "none", stroke: "currentColor", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  }
+
+  /** A chart at full size (720 × 540, as R drew it), in a dialog that scrolls on a small screen. */
+  function openPlot(src, alt) {
+    var D = UI.dialogs;
+    if (!D) return;
+    var img = h("img", { src: src, alt: alt, width: "720", height: "540", class: "plot-full-img" });
+    D.open({
+      title: "Chart",
+      icon: "plot",
+      size: "lg",
+      className: "modal-plot",
+      body: h("div", null,
+        h("div", { class: "plot-full", tabindex: "0", role: "group", "aria-label": "The chart at full size (scrolls)" }, img),
+        h("p", { class: "plot-full-note" }, "On a small screen, drag to see the whole chart; turning the phone sideways shows more of it.")),
+      actions: [{ label: "Close", kind: "primary" }]
+    });
+  }
+
+  /** Plot images. opts: { alt, code (the script that drew them: used for the alt text), className } */
   function plots(list, opts) {
     opts = opts || {};
     var arr = Array.isArray(list) ? list.filter(function (p) { return typeof p === "string" && /^data:image\//.test(p); }) : [];
     if (!arr.length) return null;
+    var alts = opts.code ? plotAlts(opts.code, arr.length) : [];
     return h("div", { class: "plots" + (opts.className ? " " + opts.className : "") }, arr.map(function (src, i) {
+      var alt = (alts[i] || opts.alt || "Chart drawn by R") + (arr.length > 1 ? " (" + (i + 1) + " of " + arr.length + ")" : "");
+      // Width and height reserve the chart's space before it decodes (so scrolling to it works).
+      var img = h("img", { src: src, alt: alt, width: "720", height: "540", decoding: "async" });
       return h("figure", { class: "plot" },
-        h("img", { src: src, alt: (opts.alt || "Chart drawn by R") + (arr.length > 1 ? " (" + (i + 1) + " of " + arr.length + ")" : ""), loading: "lazy" }));
+        h("button", { type: "button", class: "plot-open", title: "Open the chart full size", on: { click: function () { openPlot(src, alt); } } },
+          img,
+          h("span", { class: "plot-zoom" }, expandMark(), h("span", { class: "plot-zoom-text" }, "Full size"))));
     }));
   }
 
@@ -276,7 +452,7 @@
     return PROBLEMS[problem] || "R couldn't run this code.";
   }
 
-  /** A Run / Check result: problem banner, transcript and plots. opts: { emptyText, plotAlt, plots: false } */
+  /** A Run / Check result: problem banner, transcript and plots. opts: { emptyText, plotAlt, code, plots: false } */
   function result(res, opts) {
     opts = opts || {};
     var box = h("div", { class: "run-result" });
@@ -288,7 +464,7 @@
       box.appendChild(transcript(res.transcript, { emptyText: opts.emptyText || "(the script ran; nothing was printed)" }));
     }
     if (opts.plots !== false) {
-      var pics = plots(res.plots, { alt: opts.plotAlt });
+      var pics = plots(res.plots, { alt: opts.plotAlt, code: opts.code });
       if (pics) box.appendChild(pics);
     }
     return box;
@@ -349,7 +525,7 @@
         u.setLabel(btn, "Running…");
         return Promise.resolve(R.run({ code: src, setup: setup, files: files })).then(function (res) {
           u.clear(body);
-          body.appendChild(result(res));
+          body.appendChild(result(res, { code: src }));
           u.remove(row);
         });
       }).catch(function () {
@@ -372,6 +548,11 @@
     fixedCode: fixedCode,
     problemText: problemText,
     tokens: tokens,
-    status: { get: get, on: on, start: start, whenReady: whenReady, label: label, chip: chip, requested: function () { return startRequested; } }
+    plotAlts: plotAlts,
+    openPlot: openPlot,
+    status: {
+      get: get, on: on, start: start, whenReady: whenReady, label: label, chip: chip, waitNote: waitNote, elapsed: elapsed,
+      requested: function () { return startRequested; }
+    }
   };
 })(typeof window !== "undefined" ? window : globalThis);

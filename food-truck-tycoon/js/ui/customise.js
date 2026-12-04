@@ -3,7 +3,7 @@
  * (first run) and the garage. One screen, live preview (DESIGN §4.1, §4.7).
  *
  *   var c = FTT.UI.customise.create({ truck, features, garage: bool, stars, ownedIds, onChange(truck) })
- *   c.el, c.value(), c.preview (the preview holder), c.focus()
+ *   c.el, c.value(), c.preview (the preview holder), c.focus() → false on a touch screen (no focus)
  *
  * Choices are native radio buttons (arrow keys move within a group); locked garage items are
  * shown disabled with the stars they need.
@@ -157,7 +157,13 @@
       el: el,
       preview: preview,
       value: function () { return T.normalize(truck); },
-      focus: function () { u.focusEl(nameInput, { preventScroll: true }); }
+      // The name field, except on a touch screen, where that would pop up the keyboard over the
+      // preview before anything has been chosen. Returns whether it took the focus.
+      focus: function () {
+        if (u.touchFirst()) return false;
+        u.focusEl(nameInput, { preventScroll: true });
+        return true;
+      }
     };
   }
 
