@@ -578,9 +578,15 @@
   /** Names a setup script creates ("prices <- …" → "prices"). */
   function assignedNames(setup) {
     var names = [];
+    var depth = 0;   // inside { } (a function body), assignments are local
     String(setup || "").split("\n").forEach(function (line) {
-      var m = /^\s*([A-Za-z.][A-Za-z0-9._]*)\s*(<<-|<-|=(?!=))/.exec(line);
-      if (m && names.indexOf(m[1]) < 0) names.push(m[1]);
+      if (depth === 0) {
+        var m = /^\s*([A-Za-z.][A-Za-z0-9._]*)\s*(<<-|<-|=(?!=))/.exec(line);
+        if (m && names.indexOf(m[1]) < 0) names.push(m[1]);
+      }
+      // Count braces outside strings and comments.
+      var code = line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "").replace(/#.*$/, "");
+      depth = Math.max(0, depth + (code.match(/\{/g) || []).length - (code.match(/\}/g) || []).length);
     });
     return names;
   }

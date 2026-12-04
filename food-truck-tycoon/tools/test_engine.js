@@ -514,10 +514,10 @@ test("save: init, new profile, slots, copies and reload", () => {
   // Rename, truck, settings and seen flags.
   assert.strictEqual(S.rename("  Rosa's   heir "), "Rosa's heir");
   assert.strictEqual(S.rename("   "), "Rosa's heir", "an empty name keeps the old one");
-  assert.deepStrictEqual(plain(S.setTruck({ name: "  Taco   Tuesday ", paint: "gold", awning: "bad value!", lights: "string", __proto__: { x: 1 }, mascot: "taco" })),
-    { name: "Taco Tuesday", paint: "gold", body: "classic", awning: "stripes", sticker: "star", lights: "string", mascot: "taco" });
+  assert.deepStrictEqual(plain(S.setTruck({ name: "  Taco   Time ", paint: "gold", awning: "bad value!", lights: "string", __proto__: { x: 1 }, mascot: "taco" })),
+    { name: "Taco Time", paint: "gold", body: "classic", awning: "stripes", sticker: "star", lights: "string", mascot: "taco" });
   assert.deepStrictEqual(plain(S.setTruck({ name: "", mascot: null, paint: null })),
-    { name: "Taco Tuesday", paint: "gold", body: "classic", awning: "stripes", sticker: "star", lights: "string" }, "null removes an extra, not a part");
+    { name: "Taco Time", paint: "gold", body: "classic", awning: "stripes", sticker: "star", lights: "string" }, "null removes an extra, not a part");
   assert.deepStrictEqual(plain(S.truck()), plain(S.current().truck));
   assert.deepStrictEqual(plain(S.setSetting("sound", false)), { sound: false, reduceMotion: false, textSize: "md", plainEditor: false });
   assert.deepStrictEqual(plain(S.setSetting({ textSize: "xl", reduceMotion: "yes", volume: 0.5, "bad key!": 1 })),
@@ -532,7 +532,7 @@ test("save: init, new profile, slots, copies and reload", () => {
   assert.strictEqual(S.load(1).name, "Ada Lovelace");
   assert.strictEqual(S.lastSlot(), 1);
   const back = plain(S.load(2));
-  assert.deepStrictEqual([back.name, back.truck.name, back.truck.lights, back.settings.textSize, back.settings.volume, back.seen], ["Rosa's heir", "Taco Tuesday", "string", "xl", 0.5, { intro: true }]);
+  assert.deepStrictEqual([back.name, back.truck.name, back.truck.lights, back.settings.textSize, back.settings.volume, back.seen], ["Rosa's heir", "Taco Time", "string", "xl", 0.5, { intro: true }]);
   assert.deepStrictEqual([S.load(7), S.load("x"), S.load(0).name], [null, null, "Chef"]);
   // A new profile takes the current profile's settings.
   assert.strictEqual(S.load(2).settings.textSize, "xl");

@@ -10,6 +10,7 @@ LMS (Blackboard, Canvas, Moodle, D2L…).
 |------|---------|------|-------|
 | 🔥 **[Pyromancer](pyromancer/)** | Python, data structures & algorithms, object-oriented programming (up to dynamic programming) | [`pyromancer/index.html`](pyromancer/index.html) | [README](pyromancer/README.md) |
 | 🩺 **[The Cardiac Case Files](cardiac-case-files/)** | Cardiovascular pathology for physical therapist assistant students: heart anatomy and ECGs, angina and heart attack, arrhythmias, heart failure, hypertension, vascular disease and cardiac drugs, through patient cases | [`cardiac-case-files/index.html`](cardiac-case-files/index.html) | [README](cardiac-case-files/README.md) |
+| 🚚 **[Food Truck Tycoon](food-truck-tycoon/)** | Base R for an introductory R course: vectors, factors and lists, cleaning data, data frames, `aggregate()` and friends, describing data, charts and `t.test()`, with real R 4.3.3 running in the browser | [`food-truck-tycoon/index.html`](food-truck-tycoon/index.html) | [README](food-truck-tycoon/README.md) |
 
 ## Hosting all games for free (GitHub Pages)
 
@@ -20,8 +21,9 @@ LMS (Blackboard, Canvas, Moodle, D2L…).
    **/ (root)**, then **Save** (the games must be on the `main` branch).
 3. After a minute the games are live at
    `https://jeffhaines20.github.io/Educational-Games/` (a menu of all games), e.g.
-   `https://jeffhaines20.github.io/Educational-Games/pyromancer/` or
-   `https://jeffhaines20.github.io/Educational-Games/cardiac-case-files/`.
+   `https://jeffhaines20.github.io/Educational-Games/pyromancer/`,
+   `https://jeffhaines20.github.io/Educational-Games/cardiac-case-files/` or
+   `https://jeffhaines20.github.io/Educational-Games/food-truck-tycoon/`.
 
 Each game's README explains how to put it in an LMS (as a link, an embedded page,
 a single HTML file, or a SCORM package that reports scores to the gradebook).
@@ -41,7 +43,7 @@ index.html               menu page linking to every game (for GitHub Pages)
 
 * **Zero setup for students** — plain HTML/CSS/JavaScript, no accounts, no installs.
 * **LMS-friendly** — works inside iframes and as a SCORM package; never depends on
-  a server of our own.
+  a server of our own (Food Truck Tycoon loads R itself from public CDNs).
 * **Progress is saved** in the browser, with an export/import option for moving
   between computers.
 * **Accessible** — keyboard playable, readable contrast, reduced-motion support.

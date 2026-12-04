@@ -260,8 +260,10 @@ async function getCode(page) {
   });
 }
 
-/** Wait until R is ready (the status chip says so); false on failure or timeout. */
+/** Wait until R is ready (the status chip says so); false on failure or timeout. R starts when
+ *  a shift opens; on any other screen this starts it. */
 async function waitForR(page, timeout = 180000) {
+  await page.evaluate(() => { const st = FTT.UI.rconsole.status; if (st.get() === "idle") st.start(); });
   try {
     await page.waitForFunction(() => {
       const s = window.FTT && FTT.UI && FTT.UI.rconsole && FTT.UI.rconsole.status.get();

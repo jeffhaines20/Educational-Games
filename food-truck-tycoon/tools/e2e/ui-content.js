@@ -69,12 +69,12 @@ async function main() {
 
   await step("a new game", async () => {
     await L.newGame(page, "Robin Okafor");
-    assert(await L.waitForR(page), "R is ready");
   });
 
   for (const shift of SHIFTS) {
     await step("shift " + shift.id + ": " + shift.title, async () => {
       await L.openShift(page, shift.id, { restart: true });
+      assert(await L.waitForR(page), "R is ready");
       await L.startShift(page);
       for (let i = 0; i < shift.items.length; i++) {
         const item = shift.items[i];
