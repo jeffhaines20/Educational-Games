@@ -381,6 +381,84 @@ function scormMockScript(learner = { id: "learner-001", name: "Okafor, Ada" }) {
   })();`;
 }
 
+/**
+ * Text on the page (inside `scope`) whose colour contrast with what is behind it is below
+ * WCAG AA: 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold). Backgrounds are worked out
+ * by blending each ancestor's background colour (a gradient counts as its first colour stop).
+ * Skipped: hidden and screen-reader-only text, aria-hidden parts, disabled controls and SVG.
+ * → [{ text, ratio, need, fg, bg, where }] (at most `max`).
+ */
+async function contrastProblems(page, scope = "body", max = 12) {
+  return page.evaluate(({ scope, max }) => {
+    const parse = (s) => {
+      const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?\s*\)/.exec(String(s || ""));
+      if (!m) return null;
+      let a = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+      return { r: +m[1], g: +m[2], b: +m[3], a };
+    };
+    const over = (top, under) => {
+      const a = top.a + under.a * (1 - top.a);
+      if (!a) return { r: 255, g: 255, b: 255, a: 1 };
+      const mix = (k) => (top[k] * top.a + under[k] * under.a * (1 - top.a)) / a;
+      return { r: mix("r"), g: mix("g"), b: mix("b"), a };
+    };
+    const lum = (c) => {
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+    };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const bgOf = (el) => {
+      const layers = [];
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        const c = parse(cs.backgroundColor);
+        if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; }
+        if (cs.backgroundImage && cs.backgroundImage !== "none") {
+          const m = /rgba?\([^)]*\)/.exec(cs.backgroundImage);
+          const g = m && parse(m[0]);
+          if (g && g.a > 0) { layers.push(g); if (g.a >= 1) break; }
+        }
+      }
+      let bg = { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+      return bg;
+    };
+    const hex = (c) => "#" + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+    const out = [];
+    const root = document.querySelector(scope);
+    if (!root) return out;
+    const seen = new Set();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n && out.length < max; n = walker.nextNode()) {
+      if (!n.nodeValue.trim()) continue;
+      const el = n.parentElement;
+      if (!el || seen.has(el)) continue;
+      seen.add(el);
+      if (el.closest("svg, [aria-hidden='true'], .sr-only, [disabled], [aria-disabled='true'], script, style, noscript, option")) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) continue;
+      let hiddenUp = false;
+      for (let e = el; e; e = e.parentElement) { const s2 = getComputedStyle(e); if (s2.display === "none" || parseFloat(s2.opacity) < 0.2) { hiddenUp = true; break; } }
+      if (hiddenUp) continue;
+      const bg = bgOf(el);
+      const fg0 = parse(cs.color);
+      if (!fg0) continue;
+      const fg = over(fg0, bg);
+      const size = parseFloat(cs.fontSize);
+      const bold = parseInt(cs.fontWeight, 10) >= 700;
+      const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+      const r = ratio(fg, bg);
+      if (r + 0.01 < need) {
+        const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+        out.push({ text: n.nodeValue.trim().slice(0, 40), ratio: Math.round(r * 100) / 100, need, fg: hex(fg), bg: hex(bg), where: el.tagName.toLowerCase() + (cls ? "." + cls : "") });
+      }
+    }
+    return out;
+  }, { scope, max });
+}
+
 /** Horizontal overflow of the page (0 = none). */
 async function horizontalOverflow(page) {
   return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth);
@@ -390,5 +468,5 @@ module.exports = {
   GAME, content, hasLocalWebR, openGame, startServer, missingContentFiles, isMissingOptionalFile,
   waitForModalGone, newGame, openShift, startShift, currentItem, pick, pickCorrect, freshWrongValue,
   setCode, getCode, waitForR, waitIdle, solveItem, next, playShift, recordShifts, horizontalOverflow, SCREENS,
-  openAtItem, WEBR_URLS, EDITOR_URLS, blockRoutes, scormMockScript
+  openAtItem, WEBR_URLS, EDITOR_URLS, blockRoutes, scormMockScript, contrastProblems
 };

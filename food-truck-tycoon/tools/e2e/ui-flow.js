@@ -10,7 +10,8 @@
  * the What breaks bug → reload mid-shift and carry on → close with the feature unlocked →
  * garage → a practice round → settings (save code export and import, text size, motion) →
  * a second save slot with the standard truck → the lot with every feature → responsive pass at
- * 1440×900, 1024×768 and 390×844 (no horizontal scroll). Any console error fails the test.
+ * 1440×900, 1024×768 and 390×844 (no horizontal scroll). Each screen on the way gets a WCAG AA
+ * colour-contrast check (L.contrastProblems). Any console error fails the test.
  * Answers come from the content (tools/validate_content.js), never from the page.
  */
 "use strict";
@@ -27,10 +28,20 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 const plain = (s) => String(s || "").replace(/\*\*|`|\*/g, "").replace(/\s+/g, " ").trim();
 
+/** Text below WCAG AA contrast, per screen checked (see L.contrastProblems). */
+const contrastIssues = [];
+async function checkContrast(page, name) {
+  const bad = await L.contrastProblems(page, "body", 8);
+  if (bad.length) {
+    contrastIssues.push(name + ": " + bad.map((b) => "\"" + b.text + "\" " + b.ratio + ":1 (needs " + b.need + ":1) " + b.fg + " on " + b.bg + " [" + b.where + "]").join("; "));
+  }
+}
+
+/** Every screen worth a screenshot also gets a contrast check (screenshots only with --shots). */
 async function shot(page, name, opts = {}) {
-  if (!SHOTS) return;
-  await page.waitForTimeout(opts.wait || 350);
-  await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!opts.full });
+  await page.waitForTimeout(opts.wait || (SHOTS ? 350 : 200));
+  await checkContrast(page, name);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!opts.full });
 }
 
 /** The saved state of item `index` of the shift in progress (what the UI persisted). */
@@ -132,7 +143,7 @@ async function main() {
     await shot(page, "02-truck-setup");
     await page.click(".choice-custom");
     await page.waitForSelector(".customiser");
-    await page.fill(".cz-name input", "Taco Tuesday");
+    await page.fill(".cz-name input", "Taco Time");
     for (const [group, value] of [["paint", "sky"], ["awning", "dots"], ["sticker", "taco"], ["body", "stepvan"]]) {
       await page.click(".cz-group-" + group + ' input[value="' + value + '"] + label');
     }
@@ -143,7 +154,7 @@ async function main() {
     await page.click(".btn-open-business");
     await page.waitForSelector(".screen-story");
     const truck = await page.evaluate(() => FTT.Save.current().truck);
-    assert(truck.name === "Taco Tuesday" && truck.paint === "sky" && truck.awning === "dots" && truck.sticker === "taco" && truck.body === "stepvan",
+    assert(truck.name === "Taco Time" && truck.paint === "sky" && truck.awning === "dots" && truck.sticker === "taco" && truck.body === "stepvan",
       "the customised truck is saved: " + JSON.stringify(truck));
   });
 
@@ -578,11 +589,16 @@ async function main() {
         await page.waitForTimeout(150);
         const over = await L.horizontalOverflow(page);
         if (over > 0) problems.push(vp.width + "px " + name + ": " + over + "px too wide — " + (await overflowReport(page)).join(", "));
+        if (vp.width === 390) await checkContrast(page, "390px " + name);
         if (vp.width === 390 && SHOTS && (name === "lot" || name === "till")) await shot(page, "19-phone-" + name.replace(/\s+/g, "-"), { full: true });
       }
     }
     assert(!problems.length, "horizontal scroll:\n" + problems.join("\n"));
     await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await step("colour contrast meets WCAG AA on every screen checked", async () => {
+    assert(!contrastIssues.length, "low contrast:\n" + contrastIssues.join("\n"));
   });
 
   await step("no console errors", async () => {

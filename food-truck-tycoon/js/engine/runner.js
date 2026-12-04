@@ -842,6 +842,7 @@
           }
           session = sess;
           preferred = src;
+          lastError = null;                 // an earlier URL may have failed: that's fine now
           setStatus("ready", { source: src.label });
           return "ready";
         } catch (e) {

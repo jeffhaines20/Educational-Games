@@ -24,8 +24,9 @@
  *                      the rest plays normally
  *   missing engine     save.js 404s: the "truck won't start" screen names it
  *   every item, 360 px on a narrow touch phone: a till task opens on the task (no keyboard
- *                      popping up), and every shift's idea board and every item render with no
- *                      horizontal scroll (and no console errors)
+ *                      popping up), and every shift's idea board and every item (unsolved and
+ *                      solved) render with no horizontal scroll and WCAG AA text contrast
+ * Most cases also check the colour contrast of what they show (L.contrastProblems).
  * Unexpected console errors fail a case. Answers come from the content, never from the page.
  */
 "use strict";
@@ -51,6 +52,13 @@ async function closeModals(page) {
     await page.waitForTimeout(120);
   }
   await L.waitForModalGone(page);
+}
+
+/** Fail if any text on the page is below WCAG AA contrast (see L.contrastProblems). */
+async function expectContrast(page, where) {
+  await page.waitForTimeout(150);
+  const bad = await L.contrastProblems(page, "body", 6);
+  assert(!bad.length, "low contrast on " + where + ":\n" + bad.map((b) => "\"" + b.text + "\" " + b.ratio + ":1 (needs " + b.need + ":1) " + b.fg + " on " + b.bg + " [" + b.where + "]").join("\n"));
 }
 
 async function startFirstShift(page) {
@@ -101,11 +109,13 @@ async function main() {
   await runCase("storage blocked", { blockStorage: true }, async (game, page) => {
     await page.waitForSelector("#notices .notice-warn");
     assert(/blocking saved games/.test(plain(await page.textContent("#notices .notice-warn"))), "the title warns that saving is blocked");
+    await expectContrast(page, "the title with the storage warning");
     await L.newGame(page, "Robin");
     await page.waitForSelector("#notices .notice-warn button");
     await page.click("#notices .notice-warn button");
     await page.waitForSelector(".modal textarea.save-code");
     assert(/^FTT1\./.test(await page.inputValue(".modal textarea.save-code")), "the warning leads to a save code");
+    await expectContrast(page, "the save code dialog");
     await closeModals(page);
     await startFirstShift(page);
     await L.solveItem(page, FIRST.items[0]);
@@ -149,8 +159,10 @@ async function main() {
     await startFirstShift(page);
     await page.waitForSelector('.shift-bar .rchip[data-status="failed"]', { timeout: 60000 });
     assert(/couldn't start/.test(plain(await page.textContent(".shift-bar .rchip"))), "the R chip says R couldn't start");
+    await expectContrast(page, "a shift with R not started");
     const till = await solveUntil(page, FIRST, "till");
     await page.waitForSelector(".item-stage .till-fallback .fallback-box");
+    await expectContrast(page, "the till's RStudio fallback");
     // Run is harmless.
     await page.click(".item-stage .btn-run");
     await page.waitForTimeout(300);
@@ -158,6 +170,7 @@ async function main() {
     // Try it in RStudio: a script to download.
     await page.click(".item-stage .btn-fallback-rstudio");
     await page.waitForSelector(".modal-rstudio .dl-buttons button");
+    await expectContrast(page, "the Try it in RStudio dialog");
     const buttons = await page.$$(".modal-rstudio .dl-buttons button");
     assert(buttons.length === (till.files || []).length + 1, "a download for each data file and the script");
     const [download] = await Promise.all([page.waitForEvent("download"), buttons[buttons.length - 1].click()]);
@@ -168,6 +181,7 @@ async function main() {
     await closeModals(page);
     await page.click(".item-stage .btn-fallback-answer");
     await page.waitForSelector(".item-stage .fallback-solution:not([hidden])");
+    await expectContrast(page, "Rosa's answer in the fallback");
     await page.click(".item-stage .btn-fallback-done");
     await page.waitForSelector(".item-stage .item.is-solved");
     const st = await page.evaluate(({ id, i }) => FTT.Save.shiftRecord(id).current.answers[i], { id: FIRST.id, i: FIRST.items.indexOf(till) });
@@ -221,6 +235,7 @@ async function main() {
     assert(lms.commits >= 1, "a finished shift is committed");
     await page.click(".topbar .btn-settings");
     await page.waitForSelector(".modal .btn-save-code");
+    await expectContrast(page, "settings in an LMS");
     assert(!(await page.$(".modal .btn-switch-player")), "no switching player in an LMS");
     assert(!(await page.$(".modal .btn-use-code")), "no importing a save code in an LMS");
     await closeModals(page);
@@ -296,8 +311,10 @@ async function main() {
     await page.waitForSelector(".screen-slots .slot-card.is-damaged");
     assert(/Unreadable save/.test(plain(await page.textContent(".slot-card.is-damaged"))), "the damaged slot says so");
     assert(await page.$(".screen-slots .slot-card.is-empty"), "an empty slot is still offered");
+    await expectContrast(page, "the slots screen with a damaged slot");
     await page.click(".slot-card.is-damaged button");
     await page.waitForSelector(".modal-confirm .btn-danger");
+    await expectContrast(page, "the delete confirmation");
     await page.click(".modal-confirm .btn-danger");
     await page.waitForFunction(() => !document.querySelector(".slot-card.is-damaged"));
     assert(await page.evaluate(() => localStorage.getItem("food-truck-tycoon:slot:0") === null), "clearing removes the damaged data");
@@ -332,6 +349,7 @@ async function main() {
     }
     const missingCards = await page.$$eval(".shift-card.is-missing", (els) => els.length);
     assert(missingCards >= droppedShifts.length, "the lot shows the missing shifts (" + missingCards + ")");
+    await expectContrast(page, "the lot with missing shifts");
     await startFirstShift(page);
     await L.solveItem(page, FIRST.items[0]);
     await page.evaluate(() => FTT.UI.app.go("report"));
@@ -347,6 +365,7 @@ async function main() {
   }, async (game, page) => {
     await page.waitForSelector(".screen-fatal");
     assert(/save\.js/.test(plain(await page.textContent(".screen-fatal"))), "the fatal screen names save.js");
+    await expectContrast(page, "the fatal screen");
     const pageErrors = game.allErrors.filter((e) => e.startsWith("pageerror"));
     assert(!pageErrors.length, "no uncaught errors:\n" + pageErrors.join("\n"));
   });
@@ -369,20 +388,32 @@ async function main() {
       const over = await L.horizontalOverflow(page);
       if (over > 0) problems.push(what + ": " + over + " px too wide");
     };
+    const contrast = async (what) => {
+      const bad = await L.contrastProblems(page, "#main", 4);
+      if (bad.length) problems.push(what + ": low contrast " + bad.map((b) => "\"" + b.text + "\" " + b.ratio + ":1 " + b.fg + " on " + b.bg + " [" + b.where + "]").join("; "));
+    };
     let count = 0;
     for (const shift of C.shifts()) {
       await page.evaluate((id) => FTT.UI.app.go("shift", { id, restart: true }), shift.id);
       await page.waitForSelector('.screen-shift[data-shift="' + shift.id + '"] .btn-start-shift');
       await overflow("shift " + shift.id + " idea board");
+      await contrast("shift " + shift.id + " idea board");
       for (let i = 0; i < shift.items.length; i++) {
-        await L.openAtItem(page, shift.id, i);
-        assert(!(await page.$(".screen-error")), "shift " + shift.id + " item " + shift.items[i].id + " couldn't be shown");
-        await overflow("shift " + shift.id + " " + shift.items[i].id + " (" + shift.items[i].type + ")");
+        const item = await L.openAtItem(page, shift.id, i);
+        assert(!(await page.$(".screen-error")), "shift " + shift.id + " item " + item.id + " couldn't be shown");
+        const what = "shift " + shift.id + " " + item.id + " (" + item.type + ")";
+        await overflow(what);
+        await contrast(what);
+        if (item.type !== "till") {
+          await L.solveItem(page, item);
+          await overflow(what + ", solved");
+          await contrast(what + ", solved");
+        }
         count++;
       }
       await page.evaluate((id) => FTT.Save.clearShiftProgress(id), shift.id);
     }
-    assert(!problems.length, "horizontal scroll at 360 px:\n" + problems.join("\n"));
+    assert(!problems.length, "at 360 px:\n" + problems.join("\n"));
     assert(count === C.shifts().reduce((n, s) => n + s.items.length, 0), "every item was opened");
   });
 

@@ -9,8 +9,15 @@
  *   const ok = await r.evalBool("exists('x')");          // after a run, against its global environment
  *   await r.close();
  *
- * webR is read from tools/.cache/webr (run tools/fetch_webr.sh first). Plots go to R's pdf
- * device here (Node has no canvas); a before.plot.new hook counts them.
+ * webR is read from tools/.cache/webr (run tools/fetch_webr.sh first).
+ *
+ * Two engines:
+ *   "runner"  (default) the game's own runner, js/engine/runner.js (FTT.R.createRunner), so
+ *             transcripts and check verdicts are exactly what the game shows; run() given
+ *             `checks` returns the game's verdicts too. Plots are counted as pages (png device).
+ *   "console" the original stand-alone console driver (FTT_RNODE=console), kept for
+ *             comparison; plots go to R's pdf device and a before.plot.new hook counts them.
+ * tokens() always uses a separate plain webR session (R's parse data).
  */
 "use strict";
 const fs = require("fs");
@@ -29,6 +36,8 @@ const HIDDEN_HELPERS = [
 
 async function startR(opts) {
   opts = opts || {};
+  const engine = opts.engine || process.env.FTT_RNODE || "runner";
+  if (engine === "runner") return startRunner(opts);
   if (!fs.existsSync(path.join(WEBR_DIR, "webr.cjs"))) {
     throw new Error("webR 0.3.3 is not in tools/.cache/webr — run: bash tools/fetch_webr.sh");
   }
@@ -135,8 +144,47 @@ async function startR(opts) {
 
   await boot();
   return {
-    run, tokens, evalBool,
+    engine: "console", run, tokens, evalBool,
     close: async () => { try { webR.close(); } catch (e) { /* ignore */ } console.log = origLog; }
+  };
+}
+
+/** The game's own runner (js/engine/runner.js) in Node, plus a plain webR session for tokens(). */
+async function startRunner(opts) {
+  if (!globalThis.FTT || !globalThis.FTT.R) {
+    require(path.join(GAME, "js", "engine", "runner.js"));
+  }
+  const FTT = globalThis.FTT;
+  const getFile = (name) => {
+    const full = path.join(DATA_DIR, name);
+    return fs.existsSync(full) ? new Uint8Array(fs.readFileSync(full)) : null;
+  };
+  const quietWarn = console.warn, quietLog = console.log;
+  console.warn = console.log = function () {};
+  let runner;
+  try {
+    runner = FTT.R.createRunner({ webrDir: WEBR_DIR, plotMode: "png", runTimeoutMs: opts.timeoutMs || 15000, getFile });
+    const status = await runner.load();
+    if (status !== "ready") throw new Error("the game's R runner didn't start: " + JSON.stringify(runner.info()));
+  } finally {
+    console.warn = quietWarn; console.log = quietLog;
+  }
+  const plain = await startR(Object.assign({}, opts, { engine: "console" }));   // for tokens()
+
+  async function run(snippet) {
+    const code = snippet.code || "";
+    if (/___/.test(code) || !code.trim()) return { transcript: [], plots: 0, hadError: false, problem: "blank" };
+    const spec = { code, setup: snippet.setup, files: snippet.files };
+    const res = snippet.checks ? await runner.check(Object.assign(spec, { checks: snippet.checks })) : await runner.run(spec);
+    return {
+      transcript: res.transcript, plots: res.plotCount, hadError: res.hadError, problem: res.problem,
+      setupError: res.setupError, checks: snippet.checks ? res.checks : undefined, style: res.style
+    };
+  }
+  return {
+    engine: "runner", run, tokens: plain.tokens,
+    evalBool: () => { throw new Error("evalBool isn't available with the runner engine; pass checks to run()"); },
+    close: async () => { try { runner.close(); } catch (e) { /* ignore */ } await plain.close(); }
   };
 }
 

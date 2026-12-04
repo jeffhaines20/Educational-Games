@@ -405,9 +405,12 @@ async function main(argv) {
           const ownFunctions = definedFunctions([toks, sn.setup ? await tokensOf(sn.setup) : null]);
           codeRules(Object.assign({}, sn, { where: at, ownFunctions }), toks, s.week, report);
           if (sn.run === false) continue;
-          const res = await r.run({ code: sn.code, setup: sn.setup, files: sn.files });
+          const it0 = sn.item;
+          const wantChecks = r.engine === "runner" && (sn.role === "solution" || sn.role === "starter") && it0 && it0.checks;
+          const res = await r.run({ code: sn.code, setup: sn.setup, files: sn.files, checks: wantChecks ? it0.checks : undefined });
           ran++;
           if (res.problem) report(at, "R couldn't run it: " + res.problem);
+          if (res.setupError) report(at, "the hidden setup or a data file failed: " + res.setupError);
           const key = content.snippetKey(sn.code, sn.setup, sn.files);
           outputs[key] = { transcript: res.transcript, plots: res.plots };
           if (show && s.id === show) {
@@ -428,13 +431,16 @@ async function main(argv) {
             opts.forEach((o, i) => { if (!o.correct && norm(o.text) === real) report(at, "option " + i + " is marked wrong but is exactly what R prints"); });
           }
           if (sn.role === "message" && !res.hadError && !res.transcript.some((l) => l.kind === "err")) warn(at, "a \"message\" question whose code prints no error or warning");
+          const verdicts = async () => res.checks
+            ? res.checks.map((c, i) => ({ kind: Object.keys(it.checks[i]).find((k) => k !== "fail"), ok: c.ok, fail: c.message }))
+            : evaluateChecks(r, it.checks, res, sn.code, tokensOf);
           if (sn.role === "solution") {
-            const checks = await evaluateChecks(r, it.checks, res, sn.code, tokensOf);
+            const checks = await verdicts();
             checks.forEach((c, i) => { if (!c.ok) report(at, "the solution fails check " + i + " (" + c.kind + "): " + c.fail); });
           }
           if (sn.role === "starter") {
-            const checks = await evaluateChecks(r, it.checks, res, sn.code, tokensOf);
-            if (checks.every((c) => c.ok)) report(at, "the starter code already passes every check");
+            const checks = await verdicts();
+            if (!res.problem && checks.length && checks.every((c) => c.ok)) report(at, "the starter code already passes every check");
           }
           if (sn.role === "bug") {
             if (!it.loud && res.hadError) report(at, "a quiet bug's script stops with an error (set loud: true if that's the point)");
