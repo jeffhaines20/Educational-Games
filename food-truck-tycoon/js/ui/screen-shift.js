@@ -105,7 +105,7 @@
       h("div", { class: "sb-right" }, ideaBtn,
         h("span", { class: "sb-takings", title: "Takings this shift" }, u.icon("tipJar"), takingsValue),
         chip));
-    var root = h("section", { class: "screen screen-shift" }, bar, stage);
+    var root = h("section", { class: "screen screen-shift", "data-shift": shift.id }, bar, stage);
 
     function persist() {
       var t = totals(current);

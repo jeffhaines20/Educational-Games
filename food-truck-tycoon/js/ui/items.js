@@ -1004,9 +1004,16 @@
     ctx = ctx || {};
     var st = loadState(ctx.state);
     var view;
-    if (item.type === "choice" || item.type === "truefalse") view = createQuestion(item, ctx, st);
-    else if (item.type === "bug") view = createBug(item, ctx, st);
-    else if (item.type === "till") view = createTill(item, ctx, st);
+    // Mark the item element as solved (styling and tests), then pass the news on.
+    var inner = Object.assign({}, ctx, {
+      onSolved: function (outcome) {
+        if (view && view.el) view.el.classList.add("is-solved");
+        if (ctx.onSolved) ctx.onSolved(outcome);
+      }
+    });
+    if (item.type === "choice" || item.type === "truefalse") view = createQuestion(item, inner, st);
+    else if (item.type === "bug") view = createBug(item, inner, st);
+    else if (item.type === "till") view = createTill(item, inner, st);
     else {
       view = { el: h("div", { class: "item" }, h("p", null, "This item can't be shown.")), focus: function () {}, destroy: function () {} };
       st.ok = 1;
@@ -1015,6 +1022,7 @@
     view.solved = function () { return !!st.ok; };
     view.el.setAttribute("data-item", item.id);
     view.el.setAttribute("data-type", item.type);
+    if (st.ok) view.el.classList.add("is-solved");
     return view;
   }
 

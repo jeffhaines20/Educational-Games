@@ -213,7 +213,7 @@
         } else if (isEmpty(e)) {
           card.appendChild(h("p", { class: "slot-name" }, "Empty"));
           var label = mode === "import" ? "Load a save code here" : "Start a new game here";
-          card.appendChild(h("div", { class: "slot-actions" }, u.button(label, { kind: "primary", size: "sm", icon: mode === "import" ? "importSave" : "newGame", onClick: function () { useEmpty(slot); } })));
+          card.appendChild(h("div", { class: "slot-actions" }, u.button(label, { kind: "primary", size: "sm", icon: mode === "import" ? "importSave" : "newGame", class: "btn-slot-use", onClick: function () { useEmpty(slot); } })));
         } else {
           var done = typeof sum.solved === "number" ? sum.solved : typeof sum.shiftsDone === "number" ? sum.shiftsDone : typeof sum.done === "number" ? sum.done : null;
           var total = sum.total || 16;
@@ -326,7 +326,7 @@
         cz.el,
         h("div", { class: "page-actions" },
           u.button("Back", { kind: "ghost", icon: "back", onClick: choose }),
-          u.button("Open for business", { kind: "primary", size: "lg", icon: "next", onClick: function () { finish(cz.value()); } }))));
+          u.button("Open for business", { kind: "primary", size: "lg", icon: "next", class: "btn-open-business", onClick: function () { finish(cz.value()); } }))));
       cz.focus();
     }
 
