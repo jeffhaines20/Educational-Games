@@ -516,10 +516,10 @@ written stop by stop).
 | `rating` uses `-1` for "not rated" | `rating[rating == -1] <- NA` |
 | `spice` levels sort as hot, medium, mild | `factor(spice, levels = c("mild", "medium", "hot"))` |
 
-**The big question** (answered in Week 4): does the combo deal raise the average order?
-The combo clearly does; the free-sauce deal's small difference is not significant at 0.05 —
-the p-value lesson. **Caveat** (like the class's bay B4): most missing totals are at
-`station`.
+**The big question** (answered in Week 4): are combo orders bigger on average? They clearly
+are, though customers choose their own deal, so the game never claims the deal *causes* it.
+The free-sauce deal's small difference is not significant at 0.05: the p-value lesson.
+**Caveat**: most missing totals are at `station`.
 
 ---
 

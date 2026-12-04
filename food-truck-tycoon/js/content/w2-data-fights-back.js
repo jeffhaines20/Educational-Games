@@ -158,7 +158,7 @@
         ]
       }
     ],
-    wrap: "The ticket printer chatters through the rush, and every ticket comes out labelled. Recycling, text and rounding can't fool you now, because you read every warning."
+    wrap: "The ticket printer chatters through the rush, and every ticket comes out labelled. Recycling, text and rounding can't fool you now, and you read every warning."
   });
 
   // ---------------------------------------------------------------------------------------
@@ -167,11 +167,11 @@
   FTT.defineShift({
     id: "2.2", week: 2, order: 2,
     title: "The shoebox",
-    story: "At last Rosa opens the shoebox: years of receipts, typed into one file. The labels are a mess, with spice levels in the wrong order, deals spelled nine ways and weeks written as text. Time to tidy them.",
+    story: "At last Rosa opens the shoebox and types four weeks of receipts into one file. The labels are a mess, with spice levels in the wrong order, deals spelled nine ways and weeks written as text. Time to tidy them.",
     idea: {
       title: "A factor stores categories, and you choose their order",
       body: [
-        "`factor()` turns labels into a **factor**: a fixed set of categories called **levels**. `levels()` lists them, and `table()` counts how often each one appears.",
+        "`factor()` turns labels into a **factor**: a fixed set of categories called **levels**. `levels()` lists them, `nlevels()` says how many there are, and `table()` counts how often each one appears.",
         "Unless you say otherwise, R sorts the levels **alphabetically**: hot, medium, mild. Worse, `as.numeric()` on a factor gives each value's **position** in `levels()`, with no error and no warning, so mild becomes 3. This is **the factor trap**.",
         "The fix is one line, written once, straight after the data is read: `factor(spice, levels = c(\"mild\", \"medium\", \"hot\"))`."
       ],
@@ -183,19 +183,6 @@
     items: [
       {
         id: "q1", type: "choice", kind: "predict",
-        prompt: "Rosa puts four spice orders into a factor, without saying what order the levels go in. What does the second line print?",
-        code: "spice <- c(\"mild\", \"hot\", \"medium\", \"mild\")\nlevels(factor(spice))",
-        options: [
-          { text: "[1] \"mild\"   \"medium\" \"hot\"", why: "That's the order a person would choose, but R can't know that mild is the gentlest. Unless told, it sorts alphabetically." },
-          { text: "[1] \"hot\"    \"medium\" \"mild\"", correct: true, why: "Yes: with no `levels =`, R sorts the levels alphabetically: h, then me, then mi." },
-          { text: "[1] \"mild\"   \"hot\"    \"medium\"", why: "That's the order the values first appear in. Levels don't follow the data; they're sorted alphabetically." },
-          { text: "[1] 3", why: "That's `nlevels()`, the number of levels. `levels()` lists the levels themselves." }
-        ],
-        hints: ["Unless you give `levels =`, how does R put the levels in order?"],
-        explain: "Without `levels =`, R sorts the levels alphabetically. That's fine for names like the stops, but spice has a natural order, from mild to hot, which R can't guess."
-      },
-      {
-        id: "q2", type: "choice", kind: "predict",
         prompt: "Rosa wants a heat score: 1 for mild, 2 for medium, 3 for hot. What does the second line print?",
         code: "spice <- c(\"mild\", \"hot\", \"medium\", \"mild\")\nas.numeric(factor(spice))",
         breaks: { line: 2, fix: "as.numeric(factor(spice, levels = c(\"mild\", \"medium\", \"hot\")))" },
@@ -207,7 +194,7 @@
         ],
         hints: ["Work out `levels(factor(spice))` first. Which position does `\"mild\"` have in it?"],
         explain: [
-          "This is the factor trap: `as.numeric()` on a factor gives each value's position in `levels()`. With alphabetical levels, mild scores 3 and hot scores 1, and R says nothing.",
+          "This is the factor trap. Without `levels =`, R sorts the levels alphabetically (hot, medium, mild), and `as.numeric()` gives each value's position in them. So mild scores 3 and hot scores 1, and R says nothing.",
           "Set the levels once, in the order that means something. With `levels = c(\"mild\", \"medium\", \"hot\")`, the scores come out 1, 3, 2, 1."
         ]
       },
@@ -237,20 +224,20 @@
         ]
       },
       {
-        id: "q3", type: "choice", kind: "predict",
-        prompt: "The new neon sign spells the truck's name in capitals. What does the second line print?",
-        code: "truck_name <- \"The Rolling R\"\ntoupper(truck_name)",
+        id: "q2", type: "choice", kind: "predict",
+        prompt: "The neon sign needs the truck's name in one piece. What do the two lines print?",
+        code: "paste(\"The Rolling\", \"R\")\npaste0(\"The Rolling\", \"R\")",
         options: [
-          { text: "[1] \"the rolling r\"", why: "That's `tolower()`, which makes every letter small. `toupper()` does the opposite." },
-          { text: "[1] 13", why: "That's `nchar(truck_name)`, the number of characters, spaces included." },
-          { text: "[1] \"The Rolling R\"", why: "`toupper()` changes every small letter to a capital, so the name doesn't stay as it was." },
-          { text: "[1] \"THE ROLLING R\"", correct: true, why: "Yes: every letter becomes a capital, and the spaces stay where they were." }
+          { text: "[1] \"The RollingR\"\n[1] \"The Rolling R\"", why: "That's the wrong way round. `paste()` puts a space between the pieces; `paste0()` puts nothing." },
+          { text: "[1] \"The Rolling R\"\n[1] \"The Rolling R\"", why: "`paste0()` doesn't add a space: it joins the pieces with nothing in between." },
+          { text: "[1] \"The Rolling R\"\n[1] \"The RollingR\"", correct: true, why: "Yes: `paste()` puts a space between the pieces, and `paste0()` puts nothing, so its sign would read *The RollingR*." },
+          { text: "[1] \"The Rolling\" \"R\"\n[1] \"The Rolling\" \"R\"", why: "That's two separate pieces of text, as `c()` would give. `paste()` and `paste0()` both join their pieces into one." }
         ],
-        hints: ["*Upper case* means capital letters."],
-        explain: "`toupper()` turns every letter into a capital, and `tolower()` makes every letter small. Spaces, digits and anything else that isn't a letter stay as they are."
+        hints: ["Both lines join the pieces into one piece of text. The difference is what goes in between."],
+        explain: "`paste()` joins pieces of text with a space between them; `paste0()` joins them with nothing in between. Use `paste()` for words, and `paste0()` for codes: `paste0(\"TR-\", \"0042\")` gives `\"TR-0042\"`."
       },
       {
-        id: "q4", type: "choice", kind: "predict",
+        id: "q3", type: "choice", kind: "predict",
         prompt: "Four receipts, four spellings of two deals. What does the second line print?",
         code: "deals <- c(\" none \", \"NONE\", \"Combo \", \"combo\")\ntrimws(tolower(deals))",
         options: [
@@ -263,7 +250,7 @@
         explain: "`tolower()` removes the capitals and `trimws()` removes the spaces at both ends. Together they turn the shoebox's nine spellings of the deals into three: none, sauce and combo."
       },
       {
-        id: "q5", type: "choice", kind: "function",
+        id: "q4", type: "choice", kind: "function",
         prompt: "Rosa's weeks are written `\"W01\"` to `\"W04\"`, in `week_text`. Which line turns them into the numbers 1 to 4?",
         options: [
           { text: "`as.integer(week_text)`", why: "R can't read `\"W01\"` as a number: you'd get `NA`s and a warning. Take the letter off first." },
@@ -275,6 +262,22 @@
         explain: [
           "A number wearing a letter is still text. `sub(\"W\", \"\", week_text)` replaces the first `W` in each value with nothing, and `as.integer()` reads what's left as a whole number.",
           "`sub()` changes only the first match; `gsub()` changes every one. `sub(\"a\", \"\", \"falafel\")` gives `\"flafel\"`, but `gsub(\"a\", \"\", \"falafel\")` gives `\"flfel\"`."
+        ]
+      },
+      {
+        id: "q5", type: "choice", kind: "predict",
+        prompt: "Rosa's order ids look like `\"TR-0042\"`. What does this print?",
+        code: "substr(\"TR-0042\", 4, 7)",
+        options: [
+          { text: "[1] \"TR-\"", why: "Those are characters 1 to 3, the part this call leaves out. `substr()` keeps the characters from position 4 to position 7." },
+          { text: "[1] \"0042\"", correct: true, why: "Yes: counting from 1, characters 4 to 7 are the four digits after `TR-`." },
+          { text: "[1] 42", why: "`substr()` cuts text and gives back text, in quotes. Wrap it in `as.integer()` to get the number 42." },
+          { text: "[1] \"042\"", why: "`substr()` keeps both ends: characters 4, 5, 6 *and* 7. That's four characters, not three." }
+        ],
+        hints: ["Number the characters of `\"TR-0042\"` from 1. Which ones sit at positions 4 to 7?"],
+        explain: [
+          "`substr(text, start, stop)` keeps the characters from position `start` to position `stop`, counting from 1 and keeping both ends.",
+          "The answer is still text. `as.integer(substr(\"TR-0042\", 4, 7))` gives the number 42."
         ]
       },
       {
@@ -295,7 +298,7 @@
       },
       {
         id: "q7", type: "choice", kind: "predict",
-        prompt: "What do the last two lines print?",
+        prompt: "Rosa's file has 300 orders (rows) and 8 columns. What do the last two lines print?",
         code: "orders <- read.csv(\"truck_orders.csv\")\nlength(orders)\nlength(orders$stop)",
         files: ["truck_orders.csv"],
         options: [
@@ -328,7 +331,7 @@
         ]
       }
     ],
-    wrap: "Your truck's name now glows above the hatch in capital letters, and a spice rack sits beside it: mild, medium, hot, in that order at last."
+    wrap: "Your truck's name now glows in neon above the hatch, every space in its place, and a spice rack sits beside it: mild, medium, hot, in that order at last."
   });
 
   // ---------------------------------------------------------------------------------------
@@ -373,7 +376,7 @@
           { text: "`seq_along()`", why: "`seq_along()` gives the positions 1, 2, 3 … of a vector or list; it doesn't run a function." }
         ],
         hints: ["One of these two cousins keeps the answers in a list; the other simplifies them."],
-        explain: "`lapply()` always returns a list. Use `sapply()` when you want a tidy vector — it simplifies whenever every answer has the same length."
+        explain: "`lapply()` always returns a list. Use `sapply()` when you want a tidy vector — it gives you one whenever every answer is a single value."
       },
       {
         id: "q3", type: "choice", kind: "predict",
@@ -394,12 +397,12 @@
       },
       {
         id: "q4", type: "truefalse",
-        statement: "This prints `integer(0)`: an empty vector has no positions, so there is nothing to visit.",
-        code: "rained_off <- c()\nseq_along(rained_off)",
+        statement: "This prints `integer(0)`: with nothing in `rained_off`, there are no positions to count.",
+        code: "rained_off <- c()\nseq_len(length(rained_off))",
         answer: true,
-        why: "`seq_along()` returns one position per value. With no values, the answer is an empty integer vector, which R prints as `integer(0)`.",
-        hints: ["How many values does `rained_off` hold?"],
-        explain: "`seq_along()` and `seq_len()` are safe with empty vectors; `1:length()` is not."
+        why: "`length(rained_off)` is 0, and `seq_len(0)` gives no positions at all: an empty vector of whole numbers, which R prints as `integer(0)`.",
+        hints: ["What is `length(rained_off)`? What does `seq_len()` count up to?"],
+        explain: "`seq_len(n)` counts 1, 2, … up to `n`, and gives nothing when `n` is 0. `seq_along(x)` gives the positions of `x` directly. Both are safe with empty vectors; `1:length()` is not."
       },
       {
         id: "till-1", type: "till",
@@ -460,7 +463,7 @@
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# -1 means \"not rated\"\norders$rating[orders$rating == -1] <- NA\nsummary(orders$rating)",
         hints: [
           "Which value means *missing* in R?",
-          "Put `NA` in the blank: every rating equal to `-1` becomes `NA`."
+          "R's value for *missing* is two capital letters, with no quotes around it."
         ],
         explain: [
           "Before the fix, `summary()` showed a minimum of -1, which no customer could give. After it, the minimum is a real rating and `NA's` counts the three customers who didn't rate.",
@@ -485,7 +488,7 @@
         ]
       }
     ],
-    wrap: "The rail is clear, every stop is totalled, and an empty stop or a missing rating can't fool you any more. Rosa pins your summary above the till."
+    wrap: "Every ticket on the order rail is totalled by stop, and an empty stop or a missing rating can't fool you any more. Rosa pins your summary above the till."
   });
 
   // ---------------------------------------------------------------------------------------
@@ -514,7 +517,7 @@
         { code: "mean(orders$order_total, na.rm = TRUE)\ntable(orders$stop)", setup: "orders <- read.csv(\"truck_orders.csv\")", files: ["truck_orders.csv"] }
       ]
     },
-    newToday: ["nrow()", "ncol()", "names()", "table()", "cat()"],
+    newToday: ["nrow()", "ncol()", "names()"],
     items: [
       {
         id: "q1", type: "choice", kind: "concept",
@@ -527,8 +530,8 @@
           { text: "Summarise", why: "A summary boils the data down to a few numbers, like a mean or a count. This line changes the `deal` column but boils nothing down." },
           { text: "Communicate", why: "Communicating means telling someone the answer. This line prints nothing and reports nothing." }
         ],
-        hints: ["What happens to `\" None \"` and `\"NONE\"` when this line runs?"],
-        explain: "Cleaning fixes the data's problems before you summarise it. After this line, `\" None \"`, `\"NONE\"` and `\"None\"` are all `\"none\"`, so a count of each deal is finally right."
+        hints: ["What happens to `\" none \"` and `\"NONE\"` when this line runs?"],
+        explain: "Cleaning fixes the data's problems before you summarise it. After this line, `\" none \"`, `\"NONE\"` and `\"None\"` are all `\"none\"`, so a count of each deal is finally right."
       },
       {
         id: "q2", type: "choice", kind: "concept",
@@ -544,14 +547,14 @@
       },
       {
         id: "q3", type: "choice", kind: "concept",
-        prompt: "The **ask** stage comes first. Which of these questions can Rosa's orders file answer?",
+        prompt: "The **ask** stage comes first. Rosa's orders file records each order's stop, item, deal, week, total, rating and spice level. Which question can it answer?",
         options: [
           { text: "Why do customers choose the combo deal?", why: "The file records *which* deal each customer chose, not *why*. You would have to ask them." },
           { text: "How many people walked past without buying?", why: "The file holds orders only. Someone who didn't buy left no row at all." },
           { text: "How long did each customer wait for their food?", why: "No column records waiting times, so no R code can find them." },
           { text: "Which stop has the highest average order?", correct: true, why: "Yes: every row has a `stop` and an `order_total`, which is all this question needs." }
         ],
-        hints: ["The columns are `stop`, `item`, `deal`, `week_text`, `order_total`, `rating` and `spice`. Which question could you answer from those alone?"],
+        hints: ["For each question, ask: which column would hold the answer?"],
         explain: "A good question is one your variables can answer. Before you write any R, check that the file has a column for every part of the question; if it doesn't, change the question or get more data."
       },
       {
@@ -598,11 +601,11 @@
       },
       {
         id: "q5", type: "truefalse",
-        statement: "`na.rm = TRUE` makes this average use all 300 of Rosa's orders.",
+        statement: "Rosa has 300 orders, and 15 of them have no `order_total`. With `na.rm = TRUE`, this average still uses all 300.",
         code: "orders <- read.csv(\"truck_orders.csv\")\nmean(orders$order_total, na.rm = TRUE)",
         files: ["truck_orders.csv"],
         answer: false,
-        why: "`na.rm = TRUE` *removes* the 15 orders with no total, so this average comes from 285 orders, not 300.",
+        why: "`na.rm = TRUE` *removes* the 15 missing totals before averaging, so this average comes from 285 orders, not 300.",
         hints: ["What do the letters *rm* in `na.rm` stand for?"],
         explain: [
           "Every `na.rm = TRUE` leaves rows out of that calculation. That's often the right call, but it is a decision, so report it.",

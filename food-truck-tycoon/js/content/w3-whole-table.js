@@ -23,7 +23,7 @@
   // The function plus Rosa's orders, already cleaned. Visible code can't call clean_orders()
   // (the validator only knows the course's own functions), so the call lives in setups.
   var CLEAN_SETUP = CLEAN_ORDERS + "\norders <- clean_orders(read.csv(\"truck_orders.csv\"))";
-  // ...plus the long weekly summary that 3.4 builds (and Week 4 draws from).
+  // ...plus the long weekly summary that 3.4 builds (the planner's source).
   var WEEKLY_SETUP = CLEAN_SETUP + "\nweekly <- aggregate(order_total ~ stop + week, data = orders, FUN = sum)";
 
   // ---------------------------------------------------------------------------------------
@@ -36,7 +36,7 @@
     idea: {
       title: "Read a file, then look at the whole table",
       body: [
-        "Put `str()` on the line straight after `read.csv()`. Then ask four questions of every new file: its **shape** (`dim()` gives rows, then columns), its **contents** (`str()`, `names()`), its **top and bottom** (`head()`, `tail()`), and anything **impossible** (`summary()`).",
+        "Put `str()` on the line straight after `read.csv()`. Then ask four questions of every new file: its **shape** (`dim()` gives rows, then columns), its **contents** (`str()`, `names()`), its **top and bottom** (`head()`, `tail()`: a quick look, not a fair sample), and anything **impossible** (`summary()`).",
         "A data frame has rows and columns, so you reach into it with two positions: `orders[i, j]` is **row first, column second**. Leave a side empty to keep all of it: `orders[, \"stop\"]` is the whole `stop` column, as a plain vector. Add `drop = FALSE` to keep it a data frame.",
         { warn: "Copy column names from `names()`. A wrong name inside `[ , ]` stops R with an error, but a wrong name after `$` quietly gives `NULL`." }
       ],
@@ -50,7 +50,7 @@
     items: [
       {
         id: "q1", type: "choice", kind: "predict",
-        prompt: "What does `dim()` print for Rosa's orders?",
+        prompt: "`orders` holds Rosa's 300 orders, with 8 columns. What does `dim(orders)` print?",
         setup: "orders <- read.csv(\"truck_orders.csv\")",
         files: ["truck_orders.csv"],
         code: "dim(orders)",
@@ -60,7 +60,7 @@
           { text: "[1] 2400", why: "That's 300 × 8, the number of cells. `dim()` gives the two sizes separately." },
           { text: "[1] 8", why: "That's what `ncol(orders)` gives: the columns only. `dim()` gives rows and columns." }
         ],
-        hints: ["`str(orders)` reported 300 obs. of 8 variables. Which of the two does `dim()` give first?"],
+        hints: ["Think of `orders[i, j]`. Which comes first there, the row or the column?"],
         explain: "`dim()` answers the **shape** question in one go: rows, then columns. `nrow()` and `ncol()` give the same two numbers one at a time."
       },
       {
@@ -69,7 +69,7 @@
         options: [
           { text: "`head()`", why: "`head()` shows only the first six rows. The smallest or largest value could be anywhere in the file." },
           { text: "`dim()`", why: "`dim()` answers the shape question: how many rows and columns. It says nothing about the values." },
-          { text: "`summary()`", correct: true, why: "Yes: for each numeric column it gives the minimum, quartiles, mean and maximum, plus `NA's` when values are missing." },
+          { text: "`summary()`", correct: true, why: "Yes: `summary(orders)` describes every column at once. Each numeric column gets its minimum, quartiles, mean and maximum, plus `NA's` when values are missing." },
           { text: "`names()`", why: "`names()` lists the column names. That's the contents question, not the values inside." }
         ],
         hints: ["Which of the four questions is this: shape, contents, the top, or anything impossible?"],
@@ -125,7 +125,7 @@
           { text: "[1] \"character\"\n[1] \"data.frame\"", correct: true, why: "Yes: one column on its own is simplified to a plain vector, unless you say `drop = FALSE`." }
         ],
         hints: ["By default, R hands back the simplest thing it can. Which line asks it not to?"],
-        explain: "`orders[, \"stop\"]` gives a plain character vector, ready for `table()`. When the next step needs a table, with its column name and its rows, add `drop = FALSE`."
+        explain: "`orders[, \"stop\"]` gives a plain character vector, ready for `table()`. When the next step needs a data frame, with its column name and its rows, add `drop = FALSE`."
       },
       {
         id: "q5", type: "choice", kind: "message",
@@ -222,7 +222,8 @@
       title: "Choose rows with a condition, and join a second table",
       body: [
         "Put a condition before the comma to keep the rows where it is `TRUE`: `orders[orders$stop == \"park\", ]` keeps the 60 park orders. If the column has missing values, guard the condition with `!is.na()`, or use `subset()`, which leaves out `NA` rows by itself and picks columns with `select =`.",
-        "`merge(orders, stops, by = \"stop\")` adds each stop's details to every order from that stop. Compare `nrow()` before and after: an order whose stop isn't in `stops` disappears without a warning, unless you add `all.x = TRUE`."
+        "`merge(orders, stops, by = \"stop\")` adds each stop's details to every order from that stop. Compare `nrow()` before and after: an order whose stop isn't in `stops` disappears without a warning, unless you add `all.x = TRUE`.",
+        { tip: "To add a column, assign to a new name after `$`. To remove a column, assign `NULL` to it." }
       ],
       examples: [
         { code: "park_orders <- orders[orders$stop == \"park\", ]\nnrow(park_orders)\nsubset(orders, order_total > 17, select = c(stop, item, order_total))", setup: "orders <- read.csv(\"truck_orders.csv\")", files: ["truck_orders.csv"] },
@@ -302,8 +303,25 @@
         ]
       },
       {
+        id: "q6", type: "choice", kind: "predict",
+        prompt: "Rosa's stops file has the columns `stop`, `area`, `pitch_fee` and `foot_traffic`. She adds a column marking the busy stops, and removes one she doesn't need. What does the last line print?",
+        files: ["truck_stops.csv"],
+        code: "stops <- read.csv(\"truck_stops.csv\")\nstops$busy <- stops$foot_traffic > 250\nstops$area <- NULL\nnames(stops)",
+        options: [
+          { text: "[1] \"stop\"         \"area\"         \"pitch_fee\"    \"foot_traffic\" \"busy\"        ", why: "Assigning `NULL` to a column removes it, so `area` is gone." },
+          { text: "[1] \"stop\"         \"pitch_fee\"    \"foot_traffic\"", why: "Line 2 added a column: assign to a name that isn't there yet, and R makes a new column." },
+          { text: "[1] \"stop\"         \"pitch_fee\"    \"foot_traffic\" \"busy\"        ", correct: true, why: "Yes: `busy` is a new column, added at the end, and `NULL` removed `area`." },
+          { text: "[1] \"busy\"         \"stop\"         \"pitch_fee\"    \"foot_traffic\"", why: "A new column goes on the end, after the ones already there." }
+        ],
+        hints: ["Is there a column called `busy` before line 2 runs? And what does `NULL` mean?"],
+        explain: [
+          "Assign to a new name after `$` and R adds a column, one value per row: here `TRUE` for the three stops with more than 250 people passing an hour. Assign `NULL` to a column and it's gone.",
+          "`clean_orders()` does both: `orders$week <- ...` adds the week as a number, and `orders$week_text <- NULL` removes the old text version."
+        ]
+      },
+      {
         id: "q4", type: "choice", kind: "predict",
-        prompt: "Rosa's stops file has lost its `station` row, so `stops` in your session has only four stops. What does the last line print?",
+        prompt: "Rosa's stops file has lost its `station` row, so `stops` in your session has only four stops. 60 of her 300 orders are from the station. What does the last line print?",
         setup: "stops <- read.csv(\"truck_stops.csv\")\nstops <- stops[stops$stop != \"station\", ]",
         files: ["truck_orders.csv", "truck_stops.csv"],
         code: "orders <- read.csv(\"truck_orders.csv\")\nwith_stops <- merge(orders, stops, by = \"stop\")\nnrow(with_stops)",
@@ -398,7 +416,7 @@
       body: [
         "To get one number per group, R **splits** the rows by group, **applies** a function to each piece, and **combines** the answers. `aggregate(order_total ~ item, data = orders, FUN = mean)` reads: *order total by item, using the mean*. What you summarise goes on the left of `~`; the groups go on the right, joined by `+` when there are two.",
         "`tapply()` does the same job for one column and hands back a named vector. To *count* the rows in each group, use `table()`, or `xtabs()` with nothing on the left of `~`; give either two columns for a two-way count. `prop.table()` turns counts into shares (`margin = 1` makes each row add up to 1), and `apply()` runs a function over every row or column of a table.",
-        { warn: "`aggregate()` quietly leaves out every row with an `NA`. On Rosa's orders it uses 285 rows, not 300, and never says so." }
+        { warn: "`aggregate()` quietly leaves out every row with an `NA` in the columns it uses. With `order_total` on the left, that's 285 of Rosa's 300 orders, and it never says so." }
       ],
       examples: [
         { code: "aggregate(order_total ~ item, data = orders, FUN = mean)", setup: CLEAN_SETUP, files: ["truck_orders.csv"] },
@@ -449,13 +467,13 @@
       },
       {
         id: "q2", type: "truefalse",
-        statement: "This prints `[1] 300`, because `aggregate()` counts every one of Rosa's orders.",
+        statement: "`orders` has 300 rows, and 15 of them have no `order_total`. This prints `[1] 300`, because `aggregate()` counts every row.",
         setup: CLEAN_SETUP,
         files: ["truck_orders.csv"],
         code: "stop_counts <- aggregate(order_total ~ stop, data = orders, FUN = length)\nsum(stop_counts$order_total)",
         answer: false,
-        why: "It prints `[1] 285`. `aggregate()` quietly drops the 15 orders with no total before it does anything else.",
-        hints: ["How many orders have no `order_total`, and what does `aggregate()` do with them?"],
+        why: "It prints `[1] 285`. `aggregate()` quietly drops the 15 rows with no total before it does anything else.",
+        hints: ["What does `aggregate()` do with a row whose `order_total` is `NA`?"],
         explain: [
           "`FUN = length` counts the rows that `aggregate()` really used in each group: all 60 at campus, but only 51 at the station, where most totals went missing.",
           "Count first, then report: *averages from 285 of 300 orders*."
@@ -463,7 +481,7 @@
       },
       {
         id: "q3", type: "choice", kind: "predict",
-        prompt: "`tapply()` gives one number per group, as a named vector. What does this print?",
+        prompt: "`orders` is cleaned, so `deal` holds just `combo`, `none` and `sauce`. `tapply()` gives one number per group, as a named vector. What does this print?",
         setup: CLEAN_SETUP,
         files: ["truck_orders.csv"],
         code: "round(tapply(orders$order_total, orders$deal, mean, na.rm = TRUE), 2)",
@@ -534,7 +552,7 @@
       },
       {
         id: "bug", type: "bug",
-        story: "Barry has an answer ready for Ms Okoye: campus pays best, says his script. But campus is where Rosa takes the least! Which line is quietly wrong?",
+        story: "Barry has an answer ready for Ms Okoye: campus pays best, says his script. But campus orders are the smallest on average! Which line is quietly wrong?",
         files: ["truck_orders.csv"],
         code: "orders <- read.csv(\"truck_orders.csv\")\nstop_means <- tapply(orders$order_total, orders$stop, mean)\nround(stop_means, 2)\ncat(\"Best stop:\", names(which.max(stop_means)), \"\\n\")",
         broken: 2,
@@ -566,7 +584,8 @@
       body: [
         "A **long** table has one row per observation and one column per variable: `weekly` has a row for each stop in each week, with the columns `stop`, `week` and `order_total`. It's the shape that `aggregate()`, `merge()` and Week 4's charts work with.",
         "A **wide** table spreads one variable across the top: one row per stop and one column per week, like Rosa's planner. It's the shape for reading across.",
-        "Long to wide: `xtabs(order_total ~ stop + week, data = weekly)`, `tapply()` with two groups, or `unstack()`. Wide to long: `stack()` piles columns into one `values` column, with an `ind` column naming the column each value came from, and `as.data.frame(as.table(...))` turns a grid back into rows."
+        "Long to wide: `xtabs(order_total ~ stop + week, data = weekly)`, `tapply()` with two groups, or `unstack()`. Wide to long: `stack()` piles columns into one `values` column, with an `ind` column naming the column each value came from, and `as.data.frame(as.table(...))` turns a grid back into rows.",
+        { tip: "A long table grows downwards. `rbind()` puts the rows of a second table, with the same columns, underneath the first; `cbind()` sets tables side by side." }
       ],
       examples: [
         { code: "head(weekly, 4)", setup: WEEKLY_SETUP, files: ["truck_orders.csv"] },
@@ -589,7 +608,7 @@
       {
         id: "till-1", type: "till",
         prompt: [
-          "Build the table that Week 4 will draw from: Rosa's total takings for each stop in each week.",
+          "Build the long table behind Rosa's planner: her total takings for each stop in each week.",
           "First turn `week_text` into a number, then use `aggregate()` with two groups and `FUN = sum`. Store the result as `weekly`."
         ],
         files: ["truck_orders.csv"],
@@ -609,23 +628,23 @@
           "Step 2 is `aggregate()` with the takings on the left of `~`, both groups on the right, and `FUN = sum`."
         ],
         explain: [
-          "`weekly` is the long summary: 20 rows, one per stop per week, with the takings in `order_total`. Week 4's charts draw from this table.",
+          "`weekly` is the long summary: 20 rows, one per stop per week, with the takings in `order_total`. The planner's grid is built from it.",
           "As always, `aggregate()` left out the 15 orders with no total, so these takings count only the orders that have one."
         ]
       },
       {
         id: "q2", type: "choice", kind: "predict",
-        prompt: "`weekly` is long, with one row per stop per week. `unstack()` spreads `order_total` into one column per week. What do these lines print?",
+        prompt: "`weekly` is already in your session: Rosa's takings in the long shape, 20 rows (5 stops × 4 weeks) with the columns `stop`, `week` and `order_total`. `unstack()` spreads `order_total` into one column per week. What does this print?",
         setup: WEEKLY_SETUP,
         files: ["truck_orders.csv"],
-        code: "dim(weekly)\ndim(unstack(weekly, order_total ~ week))",
+        code: "dim(unstack(weekly, order_total ~ week))",
         options: [
-          { text: "[1] 5 4\n[1] 20  3", why: "That's the wrong way round: the long table is the tall one, with 20 rows." },
-          { text: "[1] 20  3\n[1] 20  3", why: "`unstack()` reshapes: the same 20 totals now sit in 5 rows and 4 columns." },
-          { text: "[1] 20  3\n[1] 5 4", correct: true, why: "Yes: 20 rows of 3 columns when long, then 5 rows (stops) by 4 columns (weeks) when wide." },
-          { text: "[1] 300   8\n[1] 5 4", why: "`weekly` isn't the raw orders: it has one row per stop per week, not one per order." }
+          { text: "[1] 4 5", why: "Rows and columns are swapped. Each week becomes a column, so there are 4 columns, and `dim()` gives the rows first." },
+          { text: "[1] 20  3", why: "That's the shape of `weekly` itself. `unstack()` reshapes it: the same 20 numbers in fewer rows and more columns." },
+          { text: "[1] 5 4", correct: true, why: "Yes: one row per stop and one column per week. The same 20 numbers, now wide." },
+          { text: "[1] 20  4", why: "The rows shrink too. With the weeks spread across the top, each stop needs only one row." }
         ],
-        hints: ["How many stops are there, and how many weeks? Multiply them for the long table's rows."],
+        hints: ["Each week becomes a column. What is left to make the rows?"],
         explain: [
           "The same 20 numbers in two shapes: 20 × 3 long, 5 × 4 wide.",
           "`unstack()` names its new columns `X1` to `X4` and drops the stop names, so for a planner `xtabs()` is usually handier."
@@ -659,15 +678,18 @@
       },
       {
         id: "q3", type: "choice", kind: "function",
-        prompt: "Which function turns a wide table back into a long one, piling its columns into a single column?",
+        prompt: "Week 5's takings arrive as `week_5`: five rows, one per stop, with the same three columns as `weekly`. Which line adds them under the other 20 rows, so `weekly` stays long?",
         options: [
-          { text: "`stack()`", correct: true, why: "Yes: `stack()` piles the columns into one `values` column, with an `ind` column saying which column each value came from." },
-          { text: "`unstack()`", why: "`unstack()` goes the other way: from long to wide." },
-          { text: "`xtabs()`", why: "`xtabs()` builds a wide grid from a long table, not the reverse." },
-          { text: "`merge()`", why: "`merge()` joins two tables on a key; it doesn't reshape one table." }
+          { text: "`weekly <- cbind(weekly, week_5)`", why: "`cbind()` sets tables side by side: it adds columns, not rows." },
+          { text: "`weekly <- rbind(weekly, week_5)`", correct: true, why: "Yes: `rbind()` stacks tables with the same columns, one under the other. `weekly` now has 25 rows." },
+          { text: "`weekly <- merge(weekly, week_5, by = \"stop\")`", why: "`merge()` matches rows by `stop` and puts their columns side by side. It doesn't add rows underneath." },
+          { text: "`weekly <- stack(week_5)`", why: "`stack()` piles the columns of one table into a single column. It can't join two tables, and this line throws the first four weeks away." }
         ],
-        hints: ["Two of these functions are opposites. Which way does each one go?"],
-        explain: "Long to wide: `xtabs()`, `tapply()` with two groups, or `unstack()`. Wide to long: `stack()` for a data frame, or `as.data.frame(as.table(...))` for a grid made by `xtabs()` or `table()`."
+        hints: ["One of these adds rows, one adds columns, one matches on a key, and one reshapes a single table."],
+        explain: [
+          "`rbind()` binds rows: it puts a table with the same columns under another. `cbind()` binds columns: it sets tables side by side.",
+          "A long table grows downwards: each new week is five more rows, and nothing else changes. To stack a whole list of tables at once, use `do.call(rbind, ...)`."
+        ]
       },
       {
         id: "q4", type: "choice", kind: "predict",
@@ -717,6 +739,6 @@
         ]
       }
     ],
-    wrap: "The weekly planner board is full at last: five stops, four weeks, takings in every square. Ms Okoye wants to see it as charts next."
+    wrap: "The weekly planner board is full at last: five stops, four weeks, takings in every square. Ms Okoye likes what she sees, but before she backs a second truck she wants the numbers described, pictured and tested."
   });
 })();

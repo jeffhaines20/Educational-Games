@@ -36,7 +36,7 @@
       },
       {
         speaker: "rosa",
-        text: "For twenty years those receipts sat in a shoebox. You turned them into answers: which stop pays best, what people order, and whether the combo deal really works."
+        text: "For twenty years those receipts sat in a shoebox. You turned them into answers: which stop pays best, what people order, and whether combo orders really are bigger."
       },
       {
         speaker: "barry",

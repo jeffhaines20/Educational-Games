@@ -50,8 +50,9 @@ stops and 28 days of takings. They contain the same five problems as the class d
 * spice levels that sort alphabetically into the wrong order.
 
 So students practise the same one-line fixes on new data. In Week 4 the data answers a real
-question: does the combo deal raise the average order? (It does. The free-sauce deal's small
-difference is not significant, which is the p-value lesson.)
+question: are combo orders bigger on average? (Clearly, yes. The free-sauce deal's small
+difference is not significant at 0.05, which is the p-value lesson. Customers choose their own
+deal, so the game is careful not to claim that the deal *causes* bigger orders.)
 
 ### How a shift works
 

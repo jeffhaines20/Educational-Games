@@ -18,6 +18,7 @@
       body: [
         "`summary()` describes a numeric column in six numbers: the minimum, the 1st quartile, the median, the mean, the 3rd quartile and the maximum, plus a count of `NA`s. Hand it a whole data frame and every column gets its own summary.",
         "The **median** is the middle value once they're in order; the **mean** adds them all up and divides by how many there are, so one huge value drags it along. Spread works the same way: one huge value inflates `sd()`, but not `IQR()`, the width of the middle half (the 3rd quartile minus the 1st). `boxplot()` draws that middle half as a box, with a thick line at the median.",
+        "`quantile()` finds any point in the ordered values: `quantile(x, 0.9)` is the value that 90% of them are at or below, and `quantile(x, 0.5)` is the median.",
         { tip: "When one value is far from the rest, like day 20's street festival, describe a typical day with the median and the IQR." },
         { warn: "Report numbers with `sprintf(\"%.2f\", x)`. `round()` isn't school rounding: halves go to the even digit, and 2.675 is stored a hair below itself, so `round(2.675, 2)` gives 2.67." }
       ],
@@ -60,6 +61,21 @@
         ]
       },
       {
+        id: "q6", type: "choice", kind: "concept",
+        prompt: "Over Rosa's 28 days, `quantile(days$takings, 0.9)` gives about 884.59. What does that tell her?",
+        options: [
+          { text: "About 90% of her days took more than 884.59 dollars", why: "That's the wrong way round: nine-tenths of the days sit at or *below* the 0.9 quantile, and only the best tenth above it." },
+          { text: "884.59 is 90% of her best day's takings", why: "Her best day, the festival, took 2465.50, and 90% of that is about 2219. A quantile is a point in the ordered values, not a share of the biggest one." },
+          { text: "About 90% of her days took 884.59 dollars or less", correct: true, why: "Yes: the 0.9 quantile is the value that 90% of the days are at or below. Only about the best tenth took more." },
+          { text: "It's the average of her best tenth of days", why: "A quantile is one point in the ordered values, not an average. Her three best days averaged about 1431 dollars, festival included." }
+        ],
+        hints: ["Put the 28 days in order, from the smallest takings to the largest. Where does the 0.9 point sit?"],
+        explain: [
+          "`quantile(x, 0.9)` is the value that 90% of the data is at or below. The 0.5 quantile is the median, and the 0.25 and 0.75 quantiles are the 1st and 3rd quartiles that `summary()` shows.",
+          "`quantile(days$takings)` on its own gives five points: the minimum, the quartiles and the maximum. `IQR()` is the 0.75 quantile minus the 0.25 quantile: 829.95 minus 739.64, which is 90.31."
+        ]
+      },
+      {
         id: "till-1", type: "till",
         prompt: [
           "The display will show the typical order. Work out the **median** order total, leaving out the 15 missing totals, and store it in `typical_order`.",
@@ -78,7 +94,7 @@
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# The middle order total, leaving out the missing ones\ntypical_order <- median(orders$order_total, na.rm = TRUE)\nsprintf(\"%.2f\", typical_order)",
         hints: [
           "Which function finds the middle value? Like `mean()`, it needs telling to leave out the `NA`s.",
-          "Use `median()` on `orders$order_total`, with `na.rm = TRUE`."
+          "`median()` takes the same `na.rm =` argument as `mean()`."
         ],
         explain: [
           "The typical order is 11.61 dollars. The mean, 11.65, is almost the same, because no single order is far from the rest, so either would do here. With the daily takings, the festival made the median the honest choice.",
@@ -133,7 +149,7 @@
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# Bar edges every dollar, from 4 to 20\ntotal_breaks <- seq(4, 20, by = 1)\nhist(orders$order_total, breaks = total_breaks)",
         hints: [
           "`seq()` makes evenly spaced numbers: it needs a start, an end and a step.",
-          "`seq(4, 20, by = 1)` makes the edges; then hand `total_breaks` to `breaks =`."
+          "The edges start at 4, end at 20 and go up by 1. The second blank is the name you stored them in."
         ],
         explain: [
           "Every bar now covers exactly one dollar, from 4 up to 20, so the chart is honest and easy to read: the tallest bars are between 10 and 13 dollars.",
@@ -183,14 +199,15 @@
   FTT.defineShift({
     id: "4.2", week: 4, order: 2,
     title: "Sunshine and lemonade",
-    story: "Hot days sell cold drinks; everyone knows that. Before Rosa paints a combo-deal sign, she wants to know something harder: does the combo really make orders bigger, or has she just been lucky?",
+    story: "Hot days sell cold drinks; everyone knows that. Before Rosa paints a combo-deal sign, she wants to know something harder: are combo orders really bigger, or has she just been lucky?",
     idea: {
       title: "Is it a real pattern, or could it be chance?",
       body: [
         "`plot(x, y)` draws one dot per day. `cor(x, y)` puts a number on the pattern: near 1, the two rise together along a straight line; near 0, there's no straight-line pattern; near -1, one falls as the other rises. If a column has `NA`s, add `use = \"complete.obs\"`.",
-        "`t.test()` compares the means of two groups and gives a **p-value**: if the deal made no difference at all, how often would chance alone give a gap at least this big? Below 0.05, the gap is called *significant at 0.05*.",
-        "Read its output from the top: the test's name and the two groups (`data:`), then `t`, `df` and the p-value, then a range for the gap between the means (the *confidence interval*), and last, under `sample estimates:`, the two means.",
-        { warn: "Significant at 0.05 doesn't mean the gap is big or important, doesn't mean the deal *caused* it, and isn't the chance that the deal works. And a p-value above 0.05 doesn't prove there's no difference." }
+        "`lm(y ~ x, data = ...)` fits the straight line that best predicts `y` from `x`, and `abline()` draws it over the dots. `coef()` gives the line's two numbers: the **intercept**, its value where `x` is 0, and the **slope**, how much it rises for each step of 1 in `x`.",
+        "`t.test()` compares the means of two groups and gives a **p-value**. It answers one question: if the two groups really had the same average, how often would chance alone give a gap at least this big? Below 0.05, the gap is called *significant at 0.05*.",
+        "Read its output from the top: the test's name and the two groups (`data:`), then `t`, `df` and the p-value, then the `alternative hypothesis:` line (it looks for a gap in either direction), then a range for the gap between the means (the *confidence interval*), and last, under `sample estimates:`, the two means.",
+        { warn: "Significant at 0.05 doesn't mean the gap is big or important, or that the deal *caused* it. The p-value isn't the chance that the deal works, either. And a p-value above 0.05 doesn't prove there's no difference." }
       ],
       examples: [
         { code: "days <- read.csv(\"truck_days.csv\")\nplot(days$temp_c, days$drinks_sold)\ncor(days$temp_c, days$drinks_sold, use = \"complete.obs\")", files: ["truck_days.csv"] },
@@ -206,7 +223,7 @@
           { text: "97% of her drinks were sold on hot days", why: "A correlation isn't a percentage of anything. It measures how closely the dots follow a straight line." },
           { text: "Each extra degree sold 0.97 more drinks", why: "That would be a slope, which `lm()` finds: about 4.5 drinks per degree here. A correlation has no units." },
           { text: "Hotter days sold more drinks, close to a straight line", correct: true, why: "Yes: near 1 means the two rise together, closely following a straight line." },
-          { text: "Temperature and drinks sold have nothing to do with each other", why: "That would be a correlation near 0. At 0.97, they're tightly linked." }
+          { text: "Temperature and drinks sold have nothing to do with each other", why: "That would be a correlation near 0: no straight-line pattern at all. At 0.97, they're tightly linked." }
         ],
         hints: ["A correlation runs from -1 to 1. What does a value close to 1 mean?"],
         explain: "`cor()` measures how closely two measurements follow a straight line, from -1 to 1. At 0.97, a hotter day almost always meant more drinks. What it can't say is *why*."
@@ -229,7 +246,7 @@
       {
         id: "till-1", type: "till",
         prompt: [
-          "How many more drinks does each extra degree sell? `lm(y ~ x, data = ...)` fits the straight line that best predicts `y` from `x`. As in `aggregate()`, the thing you want to explain goes on the left of `~`.",
+          "On average, how many more drinks does Rosa sell on a day one degree warmer? `lm(y ~ x, data = ...)` fits the straight line that best predicts `y` from `x`. As in `aggregate()`, the thing you want to explain goes on the left of `~`.",
           "Fit the line that predicts drinks sold from temperature, store it in `drinks_line`, and draw it over the scatter plot with `abline()`."
         ],
         files: ["truck_days.csv"],
@@ -244,11 +261,26 @@
         solution: "days <- read.csv(\"truck_days.csv\")\nplot(days$temp_c, days$drinks_sold)\n# The straight line that predicts drinks from temperature\ndrinks_line <- lm(drinks_sold ~ temp_c, data = days)\nabline(drinks_line)\ncoef(drinks_line)",
         hints: [
           "Which column do you want to explain: drinks or temperature? That one goes on the left of `~`.",
-          "`lm(drinks_sold ~ temp_c, data = days)`, then hand `drinks_line` to `abline()`."
+          "`lm()` needs the formula and `data = days`. Then hand the line you stored to `abline()`."
         ],
         explain: [
-          "`coef()` gives two numbers. The slope, 4.55, says each extra degree sold about four and a half more drinks. The intercept, -19.57, is where the line would cross a 0-degree day, far colder than any of Rosa's days, so don't read anything into it.",
+          "`coef()` gives two numbers. The slope, 4.55, means that on a day one degree warmer, the line predicts about four and a half more drinks. The intercept, -19.57, is the line's value at 0 degrees. No day was colder than 12.5 degrees, so don't read anything into it.",
           { tip: "`abline()` adds to the chart that's already open, so draw the `plot()` first. And `lm()` quietly left out the two days with no drinks count." }
+        ]
+      },
+      {
+        id: "q6", type: "choice", kind: "concept",
+        prompt: "`coef(lm(drinks_sold ~ temp_c, data = days))` gives an intercept of -19.57 and a slope for `temp_c` of 4.55. What does the 4.55 mean?",
+        options: [
+          { text: "A day at 0 degrees would sell about 4.55 drinks", why: "The line's value at 0 degrees is the intercept, -19.57. The slope says how much the line rises for each extra degree." },
+          { text: "On a day one degree warmer, the line predicts about 4.55 more drinks", correct: true, why: "Yes: the slope is how much the line rises for each extra degree, here about four and a half drinks." },
+          { text: "Temperature explains 4.55% of the drinks sold", why: "A slope isn't a percentage of anything. It's measured in drinks per degree." },
+          { text: "Each extra drink sold goes with 4.55 more degrees", why: "That's the wrong way round: `drinks_sold ~ temp_c` predicts drinks from temperature, so the slope is in drinks per degree." }
+        ],
+        hints: ["One of the two numbers is the line's value at 0 degrees. What does the other one describe?"],
+        explain: [
+          "The slope, 4.55, is how much the line rises for each extra degree: about four and a half more drinks on a day one degree warmer. Like a correlation, it describes the pattern in Rosa's days; it can't say why.",
+          "The intercept, -19.57, is the line's value at 0 degrees: minus 20 drinks, which can't happen. Rosa never traded below 12.5 degrees, so the line says nothing useful about a day that cold."
         ]
       },
       {
@@ -256,32 +288,32 @@
         prompt: "Rosa runs `t.test(combo_totals, none_totals)`. Which part of the output shows the average order with the combo and with no deal?",
         options: [
           { text: "The `data:` line", why: "`data:` only names the two groups being compared: `combo_totals and none_totals`." },
-          { text: "The line with `t =`, `df =` and `p-value`", why: "That line is the test itself: the p-value says whether the gap could be chance." },
+          { text: "The line with `t =`, `df =` and `p-value`", why: "That line is the test itself: the p-value says how easily chance alone could give the gap." },
           { text: "The `95 percent confidence interval:` lines", why: "Those give a range for the *gap* between the means, about 2.41 to 3.55 dollars, not the means themselves." },
           { text: "The last lines, under `sample estimates:`", correct: true, why: "Yes: `mean of x` is the combo's mean, 13.47 dollars, and `mean of y` is the no-deal mean, 10.49." }
         ],
         hints: ["Which lines hold numbers that look like order totals, somewhere around 10 to 14 dollars?"],
-        explain: "For the story, read `t.test()` from the bottom up: the two means (13.47 against 10.49), then a range for the gap between them (2.41 to 3.55 dollars), then the p-value, which says whether a gap like that could be chance."
+        explain: "For the story, read `t.test()` from the bottom up: the two means (13.47 against 10.49), then a range for the gap between them (2.41 to 3.55 dollars), then the p-value, which says how easily chance alone could give a gap like that."
       },
       {
         id: "q4", type: "choice", kind: "concept",
         prompt: "For the sauce deal against no deal, `t.test()` prints `t = 1.4931, df = 186.22, p-value = 0.1371`. What does that tell Rosa?",
         options: [
           { text: "The sauce deal raises orders by 13.71%", why: "A p-value isn't a size or a percentage of the orders. The size is in the means: 10.96 against 10.49 dollars." },
-          { text: "There's a 13.71% chance that the sauce deal works", why: "The p-value is worked out by assuming the deal makes no difference, so it can't be the chance that it works." },
+          { text: "There's a 13.71% chance that the sauce deal works", why: "The p-value is worked out by assuming the two groups have the same average, so it can't be the chance that the deal works." },
           { text: "It proves that the sauce deal makes no difference to the average order", why: "Not significant isn't proof of no difference: these orders just can't tell a gap this small from chance." },
-          { text: "Not significant at 0.05: chance alone could easily give a gap this size", correct: true, why: "Yes: 0.1371 is above 0.05. If sauce made no difference, chance alone would give a gap at least this big about 14% of the time." }
+          { text: "Not significant at 0.05: chance alone could easily give a gap this size", correct: true, why: "Yes: 0.1371 is above 0.05. If sauce and no-deal orders had the same average, chance alone would give a gap at least this big about 14% of the time." }
         ],
         hints: ["Compare the p-value with 0.05. Which side of it is 0.1371?"],
         explain: [
-          "The p-value answers one question: if the deal made no difference at all, how often would chance give a gap at least this big? For sauce, about 14% of the time, which isn't rare enough to rule chance out.",
-          "The combo is different: its p-value is below 2.2e-16, so small that chance is no explanation."
+          "The p-value answers one question: if the two groups really had the same average, how often would chance alone give a gap at least this big? For sauce, about 14% of the time, which isn't rare enough to rule chance out.",
+          "The combo is different: its p-value is below 2.2e-16, so small that chance alone is no believable explanation."
         ]
       },
       {
         id: "till-2", type: "till",
         prompt: [
-          "The big question: does the combo deal raise the average order? `orders` is ready with its deals already cleaned, and `combo_totals` holds the order totals with a combo.",
+          "The big question: are combo orders really bigger on average, or could the gap be chance? `orders` is ready with its deals already cleaned, and the first line makes `combo_totals`, the order totals with a combo.",
           "Make `none_totals` the same way for the orders with no deal, then run `t.test()` on the two groups and find the p-value."
         ],
         files: ["truck_orders.csv"],
@@ -297,10 +329,10 @@
         solution: "combo_totals <- orders$order_total[orders$deal == \"combo\"]\n# The same for orders with no deal\nnone_totals <- orders$order_total[orders$deal == \"none\"]\n# Could the gap between their means be chance?\nt.test(combo_totals, none_totals)",
         hints: [
           "Copy the `combo_totals` line and change the deal it picks.",
-          "Then run `t.test(combo_totals, none_totals)` and look for `p-value` in the output."
+          "Then hand both groups to `t.test()`, the combo first, and find `p-value` in what it prints."
         ],
         explain: [
-          "The p-value is below 2.2e-16, which is how R prints a p-value too small to show. A gap of nearly 3 dollars an order (13.47 against 10.49) would essentially never happen by chance. The combo deal gets its sign.",
+          "The p-value is below 2.2e-16, which is how R prints a p-value too small to show. If combo and no-deal orders really had the same average, chance alone would essentially never give a gap of nearly 3 dollars an order (13.47 against 10.49). The combo deal gets its sign.",
           { tip: "`t.test()` quietly left out the 11 missing totals in these two groups. Count them, and say so when you report." }
         ]
       },
@@ -308,16 +340,16 @@
         id: "q5", type: "truefalse",
         statement: "The combo deal's gap is significant at 0.05, so it must be big enough to matter to the business.",
         answer: false,
-        why: "Significant means the gap is unlikely to be chance, not that it's big. The size comes from the means, about 2.98 dollars an order, and whether that matters is a business question.",
+        why: "Significant means chance alone would rarely give a gap this big, not that the gap is big. The size comes from the means, about 2.98 dollars an order, and whether that matters is a business question.",
         hints: ["Does a p-value say anything about how many dollars the gap is?"],
         explain: [
-          "With enough orders, even a gap of a few cents can be significant. The p-value says whether a gap could be chance; the means say how big it is. Report both.",
+          "With enough orders, even a gap of a few cents can be significant. The p-value says how easily chance alone could give the gap; the means say how big it is. Report both.",
           "Here both are good news: the gap is far too big to be chance, and nearly 3 dollars an order is worth a sign."
         ]
       },
       {
         id: "bug", type: "bug",
-        story: "Barry has borrowed Rosa's daily records to see whether heat sells drinks. His script says the correlation is `NA`. Which line is quietly wrong?",
+        story: "Barry has borrowed Rosa's daily records to see whether hotter days sell more drinks. His script says the correlation is `NA`. Which line is quietly wrong?",
         files: ["truck_days.csv"],
         code: "days <- read.csv(\"truck_days.csv\")\nheat_link <- cor(days$temp_c, days$drinks_sold)\ncat(\"Correlation:\", round(heat_link, 2), \"\\n\")",
         broken: 2,
@@ -334,7 +366,7 @@
         ]
       }
     ],
-    wrap: "The combo-deal sign goes up beside the hatch. You can say how sure you are, not just what you found, and Barry has suddenly gone very quiet about his own sauce deal."
+    wrap: "The combo-deal sign goes up beside the hatch, backed by a gap far too big to be chance. Barry has suddenly gone very quiet about his own sauce deal."
   });
 
   // ---------------------------------------------------------------------------------------
@@ -406,7 +438,7 @@
         solution: "# How many orders got each number of stars?\nrating_counts <- table(orders$rating)\n# A title, a y-axis label and upright numbers\nbarplot(rating_counts, main = \"How customers rate us\", ylab = \"Orders\",\n        las = 1)",
         hints: [
           "`table()` counts how many times each value appears. Labels are text, so they go in quotes.",
-          "`table(orders$rating)`, then text such as `\"How customers rate us\"` after `main =` and `\"Orders\"` after `ylab =`."
+          "Use `table()` on the rating column. Any short title and axis label will do, as long as each is in quotes."
         ],
         explain: [
           "Four bars, one per number of stars: 19 orders got 2 stars, 70 got 3, 110 got 4 and 98 got 5. Anyone walking past can see that most customers give 4 or 5 stars.",
@@ -487,7 +519,7 @@
         solution: "# Open the file: the chart goes into it\npng(\"side_panel.png\")\nbarplot(rating_counts, main = \"How customers rate us\", las = 1)\n# Close the file, so the picture is finished\ndev.off()",
         hints: [
           "`png()` takes the file's name, in quotes.",
-          "`png(\"side_panel.png\")` on the first blank, `dev.off()` on the second."
+          "The second blank closes the file. Its function's name means *device off*, and it needs nothing in its brackets."
         ],
         explain: [
           "`png()` sent the chart to `side_panel.png` instead of the screen, and `dev.off()` finished the file. What `dev.off()` prints is just the device R will draw on next.",
@@ -496,7 +528,7 @@
       },
       {
         id: "bug", type: "bug",
-        story: "Barry wants a bar chart of how many customers gave each star rating, to stick in his bus window. His chart has hundreds of thin bars. Which line is quietly wrong?",
+        story: "Barry wants a side panel like yours, so he's practising on Rosa's ratings: a bar chart of how many customers gave each star rating. His chart has hundreds of thin bars. Which line is quietly wrong?",
         files: ["truck_orders.csv"],
         code: "orders <- read.csv(\"truck_orders.csv\")\norders$rating[orders$rating == -1] <- NA\nrating_bars <- orders$rating\nlength(rating_bars)\nbarplot(rating_bars, main = \"Star ratings\", las = 1)",
         broken: 3,
@@ -508,7 +540,7 @@
         ],
         hints: ["`barplot()` draws one bar for every number it's given. How many numbers is Barry giving it?"],
         explain: [
-          "`barplot()` draws one bar per number it's handed, with that number as the bar's height. Handed all 300 ratings, it drew 300 thin bars, each 2 to 5 units tall.",
+          "`barplot()` draws one bar per number it's handed, with that number as the bar's height. Handed all 300 ratings, it drew one thin bar per order, each 2 to 5 units tall.",
           "A bar chart of a category needs counts first: `table(orders$rating)` gives four counts, so the chart has four bars."
         ]
       }
@@ -523,7 +555,7 @@
     id: "4.4", week: 4, order: 4,
     title: "The investor pitch",
     story: [
-      "Ms Okoye, an investor, is thinking about paying for a second truck. Before she decides, she wants to see how you know what you know.",
+      "Ms Okoye, the investor, is back, and she's thinking about paying for a second truck. Before she decides, she wants to see how you know what you know.",
       { quote: "Show me one question answered properly, from the shoebox to the answer. And tell me what your data can't say.", by: "Ms Okoye" }
     ],
     idea: {
@@ -533,7 +565,7 @@
         { table: { head: ["Stage", "For the combo question"], rows: [
           ["Ask", "Does the combo deal raise the average order?"],
           ["Get", "`read.csv()`, then a first look with `dim()`, `summary()` and `table()`"],
-          ["Clean", "one spelling per deal, `-1` ratings to `NA`, spice levels in order"],
+          ["Clean", "Week 3's `clean_orders()`: one spelling per deal, `-1` ratings to `NA`, spice levels in order"],
           ["Summarise", "the mean order with each deal, then `t.test()`"],
           ["Communicate", "one clear chart, one plain sentence, and the caveats"]
         ] } },
@@ -575,18 +607,18 @@
         solution: "# Clean: one spelling per deal\norders$deal <- trimws(tolower(orders$deal))\n# Summarise: the mean order total with each deal\naggregate(order_total ~ deal, data = orders, FUN = mean)",
         hints: [
           "Some spellings have capitals and some have spaces. Which two Week 2 functions fix those?",
-          "`trimws(tolower(orders$deal))` on the first blank, and `mean` on the second."
+          "Put one of those functions inside the other, around `orders$deal`. The second blank is the function that averages."
         ],
         explain: [
           "Combo orders averaged 13.47 dollars, against 10.49 with no deal and 10.96 with free sauce. That's the first number Ms Okoye will see.",
-          { tip: "Clean before you summarise: on the dirty column, `aggregate()` would have given 9 rows, one per spelling." }
+          { tip: "Clean before you summarise: on the dirty column, `aggregate()` would have given 9 rows, one per spelling. In a full script, Week 3's `clean_orders()` makes this fix along with the others." }
         ]
       },
       {
         id: "q2", type: "truefalse",
-        statement: "`aggregate(order_total ~ deal, data = orders, FUN = mean)` worked out its three means from all 300 orders.",
+        statement: "Rosa's `orders` has 300 rows, and 15 have no `order_total`. `aggregate(order_total ~ deal, data = orders, FUN = mean)` uses all 300 rows for its three means.",
         answer: false,
-        why: "It quietly dropped the 15 orders with a missing total and used the other 285. `aggregate()` doesn't say so; you have to count.",
+        why: "It quietly drops the 15 rows with a missing total and uses the other 285. `aggregate()` doesn't say so; you have to count.",
         hints: ["Some order totals are `NA`. What does `aggregate()` with a formula do with those rows?"],
         explain: [
           "With a formula, `aggregate()` drops every row with an `NA` in the columns it uses, without a word: here 15 rows, leaving 285.",
@@ -611,7 +643,7 @@
         solution: "# Caveat: how many order totals are missing at each stop?\nmissing_by_stop <- tapply(is.na(orders$order_total), orders$stop, sum)\nmissing_by_stop",
         hints: [
           "`tapply()` takes the values, then the groups, then the function to run on each group.",
-          "The values are `is.na(orders$order_total)`, and the function is `sum`."
+          "The values are a `TRUE` or `FALSE` for each order: is its total missing? The function is the one that counts the `TRUE`s, named without brackets."
         ],
         explain: [
           "9 of the 15 missing totals are at the station, where the card reader kept failing, and the campus lost none. So the station's average rests on 51 orders, not 60.",
@@ -636,13 +668,13 @@
         options: [
           { text: "The combo deal makes every customer spend 3 dollars more, as the tiny p-value proves", why: "13.47 is an average, not every customer. And customers chose the combo themselves, so these orders can't show the deal *made* them spend more." },
           { text: "Combo orders averaged about 3 dollars more, a gap far too big to be chance", correct: true, why: "Yes: it gives the size, says the gap isn't chance, and describes what happened without claiming the deal caused it." },
-          { text: "There's a 99.99% chance that the combo deal works", why: "A p-value isn't the chance that a deal works. It's how often chance alone would give a gap this big if the deal made no difference." },
+          { text: "There's a 99.99% chance that the combo deal works", why: "A p-value isn't the chance that a deal works. It's how often chance alone would give a gap this big if the two groups had the same average." },
           { text: "The p-value is tiny, so the combo deal is a huge success", why: "A tiny p-value says the gap isn't chance, not how big or how profitable it is. The size is the 3 dollars." }
         ],
         hints: ["An honest sentence gives the size of the gap and claims no more than the data shows."],
         explain: [
           "Report the size (about 3 dollars an order), the evidence (far too big a gap to be chance) and what you can't claim: these customers *chose* the combo, and hungrier customers might simply pick it.",
-          "To show that the combo *causes* bigger orders, Rosa would need a fair test, such as offering it on some days and not on others."
+          "To show that the combo *causes* bigger orders, Rosa would need a fair test: offer it on some days and not on others, picked by drawing lots, then compare all the orders on the two kinds of day."
         ]
       },
       {
@@ -672,7 +704,7 @@
         ],
         hints: ["For a gap to be significant, should its p-value be small or big?"],
         explain: [
-          "A small p-value is the evidence: it says a gap that big would rarely happen by chance. *Significant at 0.05* means the p-value is **below** 0.05.",
+          "A small p-value is the evidence: if the two groups had the same average, chance alone would rarely give a gap that big. *Significant at 0.05* means the p-value is **below** 0.05.",
           "The sauce deal's 0.1371 is above it, so the slide should say its gap could be chance. That isn't proof that sauce does nothing, either: just not enough evidence to claim it works."
         ]
       }

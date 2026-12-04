@@ -35,7 +35,7 @@
         options: [
           { text: "R works faster from a script than from the console", why: "R runs a line at the same speed wherever it comes from. The difference is what's kept afterwards." },
           { text: "She can save them and run them all again", correct: true, why: "Yes: a script is a saved file. Open it, run it, and every line runs again in order, exactly as written." },
-          { text: "The console can't do arithmetic, only a script can", why: "It can: type `8.5 + 9` in the console and R answers at once. But the line isn't kept anywhere." },
+          { text: "The console can't do arithmetic, only a script can", why: "It can: type `8.5 + 9` in the console and R answers at once. But the line isn't saved in a file." },
           { text: "A script never stops with an error", why: "A script can stop with an error too. The difference is that you can fix the line and run the whole script again." }
         ],
         hints: ["Think about the next shift. Which way leaves Rosa's lines ready to use again?"],
@@ -97,7 +97,7 @@
           { text: "Copy the last line of the script into the console and run it", why: "That runs only the last line. The names it uses come from earlier lines, which wouldn't run." }
         ],
         hints: ["She wants every line, in order, without running them one at a time."],
-        explain: "Running the whole file from the top, with **Source** or `Rscript takings.R`, is the real test of a script. It proves the lines work in order, with nothing left over from earlier tries in the console."
+        explain: "Running the whole file from the top, with **Source** or `Rscript takings.R`, is the real test of a script: it proves the lines work in order. `Rscript` goes one step further and starts a fresh R, so nothing is left over from earlier tries in the console."
       },
       {
         id: "q5", type: "choice", kind: "message",
@@ -164,11 +164,13 @@
       body: [
         "`c()` combines values into a **vector**: `prices <- c(8.5, 9, 7.5, 9.5)`. Arithmetic then works on every value at once, and `sum()`, `mean()`, `min()` and `max()` boil the whole vector down to one number.",
         "A vector holds **one type** of value: numbers are `\"numeric\"` (or `\"integer\"`, for whole numbers made with `:`), text in quotes is `\"character\"`, and `TRUE` and `FALSE` are `\"logical\"`. `class()` names the type, `length()` counts the values, and `str()` shows both.",
+        "Three shortcuts build a vector for you: `:` counts in steps of 1, `seq()` counts in any step you give it with `by =`, and `rep()` repeats a value.",
         "`<-` stores a value under a name. `=` only names an argument inside a call, as in `round(8.625, digits = 1)`."
       ],
       examples: [
         { code: "prices <- c(8.5, 9, 7.5, 9.5)\nprices + 0.5\nmean(prices)\nlength(prices)" },
-        { code: "items <- c(\"taco\", \"noodles\", \"falafel\", \"burger\")\nclass(items)\nstr(items)" }
+        { code: "items <- c(\"taco\", \"noodles\", \"falafel\", \"burger\")\nclass(items)\nstr(items)" },
+        { code: "1:4\nseq(10, 20, by = 5)\nrep(\"taco\", 2)" }
       ]
     },
     newToday: ["c()", "class()", "length()", "mean()", "cat()"],
@@ -223,7 +225,7 @@
         ],
         hints: ["Can one vector hold numbers and text at the same time?"],
         explain: [
-          "A vector holds one type only. When `c()` meets a mix, it turns everything into text, and text can't be added up or averaged.",
+          "A vector holds one type only. When `c()` meets numbers and text together, it turns everything into text, and text can't be added up or averaged.",
           "Type numbers without quotes. Quotes are for text, like `\"taco\"`."
         ]
       },
@@ -231,7 +233,7 @@
         id: "q3", type: "choice", kind: "concept",
         prompt: "In `round(8.625, digits = 1)`, what does the `=` do?",
         options: [
-          { text: "It stores 1 in a new value called `digits`", why: "Storing is the job of `<-`. Inside a call, `=` only says which argument gets which value; nothing is stored." },
+          { text: "It stores 1 under a new name, `digits`", why: "Storing is the job of `<-`. Inside a call, `=` only says which argument gets which value; nothing is stored." },
           { text: "It checks whether `digits` is equal to 1, giving `TRUE` or `FALSE`", why: "Checking whether two things are equal is `==`, with two signs." },
           { text: "Nothing: R ignores `digits = 1`", why: "R uses it: without `digits = 1`, `round()` rounds to a whole number and gives 9." },
           { text: "It names an argument: `digits` is 1 for this call", correct: true, why: "Yes: `digits = 1` hands the value 1 to the argument of `round()` called `digits`, so the answer is 8.6." }
@@ -254,6 +256,19 @@
       },
       {
         id: "q5", type: "choice", kind: "predict",
+        prompt: "An order of three tacos: Rosa wants the taco price once for each taco. What does this print?",
+        code: "rep(8.5, 3)",
+        options: [
+          { text: "[1] 25.5", why: "That's `8.5 * 3`, the cost of all three tacos. `rep()` doesn't multiply: it repeats." },
+          { text: "[1] 8.5 3.0", why: "That's `c(8.5, 3)`, the two values side by side. `rep()` reads the 3 as how many times to repeat 8.5." },
+          { text: "[1] 8.5 8.5 8.5", correct: true, why: "Yes: `rep()` repeats its first value, 8.5, as many times as the second one says: 3." },
+          { text: "[1]  8.5  9.5 10.5", why: "That counts up in steps of 1, as `:` does. `rep()` repeats the same value instead." }
+        ],
+        hints: ["*rep* is short for *repeat*. What gets repeated, and how many times?"],
+        explain: "`rep(x, n)` repeats `x`, `n` times, so `sum(rep(8.5, 3))` is the order's total, 25.5. To make values that climb instead, use `:` for steps of 1, as in `1:3`, or `seq()` for any other step."
+      },
+      {
+        id: "q6", type: "choice", kind: "predict",
         prompt: "A line for the menu board. What does this print?",
         code: "cat(\"Taco:\", 8.5, \"\\n\")",
         options: [
@@ -323,15 +338,16 @@
         "Give **positions**: `takings[3]` is day 3, `takings[c(1, 3)]` is days 1 and 3, and `takings[-1]` is every day except the first.",
         "Or give a **condition**: `takings[takings < 300]` keeps the values where the condition is `TRUE`. Join two conditions with `&` (and) or `|` (or), and flip one with `!` (not).",
         "A vector with **names** can be picked by name, and `which.max()` gives the name and position of its biggest value.",
+        "`summary()` describes a whole vector of numbers in one go: the smallest and largest, the median, the mean and the quartiles (a quarter and three quarters of the way up), and how many values are `NA`.",
         { tip: "`NA` means *missing*. A sum or mean with an `NA` in it is `NA`, unless you add `na.rm = TRUE`. `is.na()` asks of each value: *is this missing?*" }
       ],
       examples: [
         { code: "takings <- c(310, 285, 402, 198, 455, 520)\ntakings[3]\ntakings[c(1, 3)]\ntakings[takings < 300]" },
         { code: "menu <- c(taco = 8.5, noodles = 9, falafel = 7.5, burger = 9.5)\nmenu[\"falafel\"]\nwhich.max(menu)" },
-        { code: "recorded <- c(310, NA, 285)\nis.na(recorded)\nmean(recorded, na.rm = TRUE)" }
+        { code: "recorded <- c(310, NA, 285)\nis.na(recorded)\nmean(recorded, na.rm = TRUE)\nsummary(recorded)" }
       ]
     },
-    newToday: ["[", "which.max()", "is.na()", "na.rm ="],
+    newToday: ["[", "which.max()", "is.na()", "na.rm =", "summary()"],
     items: [
       {
         id: "q1", type: "choice", kind: "predict",
@@ -347,17 +363,20 @@
         explain: "Positions pick values: `takings[1]` keeps the first day and `takings[-1]` drops it. A minus sign inside the brackets always means *leave these out*."
       },
       {
-        id: "q2", type: "choice", kind: "predict",
-        prompt: "Rosa wants the days that took more than 400 dollars. What does the second line print?",
-        code: "takings <- c(310, 285, 402, 198, 455, 520)\ntakings[takings > 400]",
+        id: "q2", type: "choice", kind: "function",
+        prompt: "Which line describes all of `takings` at once: the smallest and largest, the median, the mean and the quartiles?",
+        code: "takings <- c(310, 285, 402, 198, 455, 520)",
         options: [
-          { text: "[1] FALSE FALSE  TRUE FALSE  TRUE  TRUE", why: "That's `takings > 400` on its own. Inside the brackets, the `TRUE`s pick which takings to keep." },
-          { text: "[1] 3 5 6", why: "Those are the positions, which `which(takings > 400)` would give. The brackets give the takings themselves." },
-          { text: "[1] 3", why: "That counts the good days. The brackets keep the values instead." },
-          { text: "[1] 402 455 520", correct: true, why: "Yes: `takings > 400` is `TRUE` on days 3, 5 and 6, and the brackets keep exactly those values." }
+          { text: "`range(takings)`", why: "`range()` gives just two of those numbers: the smallest and the largest, 198 and 520." },
+          { text: "`str(takings)`", why: "`str()` says what kind of vector it is (numbers, 6 of them) and lists the values. It doesn't work anything out." },
+          { text: "`summary(takings)`", correct: true, why: "Yes: `summary()` gives all six numbers in one go: Min., 1st Qu., Median, Mean, 3rd Qu. and Max. It counts any `NA`s too." },
+          { text: "`sd(takings)`", why: "`sd()` gives one number, the standard deviation: how spread out the takings are around their mean." }
         ],
-        hints: ["Work out `takings > 400` first: one `TRUE` or `FALSE` per day. Then keep the takings where it's `TRUE`."],
-        explain: "A condition inside the brackets keeps the values where it's `TRUE`. Read `takings[takings > 400]` as *the takings, where the takings are over 400*."
+        hints: ["Which of these works out more than one or two numbers about `takings`?"],
+        explain: [
+          "`summary()` is the quickest first look at a vector of numbers: the minimum, the 1st quartile, the median, the mean, the 3rd quartile and the maximum, plus `NA's` when values are missing.",
+          "For one number at a time there are `min()`, `median()`, `mean()` and `max()`. `quantile()` gives the quartiles on their own, and `sd()` measures the spread."
+        ]
       },
       {
         id: "till-1", type: "till",
@@ -398,7 +417,7 @@
       },
       {
         id: "q4", type: "choice", kind: "function",
-        prompt: "Customers asked for a taco, a pizza and a falafel wrap. Which line checks, for each request, whether it's on Rosa's menu?",
+        prompt: "Customers asked for a taco, a pizza and a falafel. Which line checks, for each request, whether it's on Rosa's menu?",
         code: "menu_items <- c(\"taco\", \"noodles\", \"falafel\", \"burger\")\nrequests <- c(\"taco\", \"pizza\", \"falafel\")",
         options: [
           { text: "`requests == menu_items`", why: "`==` compares position by position: the first request with the first item, the second with the second, and so on. It doesn't search the whole menu." },
@@ -448,7 +467,7 @@
       },
       {
         id: "q6", type: "choice", kind: "predict",
-        prompt: "Barry borrowed the till earlier and typed `T <- 0`, his count of tacos left. What does this line print now?",
+        prompt: "Barry borrowed the till earlier and typed `T <- 0` to start a running total. What does this line print now?",
         setup: "T <- 0",
         code: "mean(c(310, NA, 285), na.rm = T)",
         breaks: { line: 1, fix: "mean(c(310, NA, 285), na.rm = TRUE)" },
@@ -557,6 +576,24 @@
       },
       {
         id: "q3", type: "choice", kind: "message",
+        prompt: "Rosa's first try at `add_tax()` stopped with an error. Why?",
+        code: "# Price with sales tax added\nadd_tax <- function(price, rate) {\n  price * (1 + rate)\n}\nadd_tax(8.5)",
+        breaks: { line: 5, fix: "add_tax(8.5, rate = 0.1)" },
+        options: [
+          { text: "`price` must be named in the call: `add_tax(price = 8.5)`", why: "Arguments can go in by position: 8.5 comes first, so it goes into `price`. The message is about `rate`." },
+          { text: "The call left out `rate`, and `rate` has no default", correct: true, why: "Yes: `function(price, rate)` gives `rate` no default, so every call must hand it a value. This one didn't." },
+          { text: "The call names an argument that `add_tax()` doesn't have", why: "That gives a different message, `unused argument`. This call doesn't name anything extra: it leaves something out." },
+          { text: "The body needs `return()` to give back its answer", why: "The body's last line is the answer, with no `return()` needed. R stopped because it had no value for `rate`." }
+        ],
+        hints: ["The message names a parameter. Where in this code is that parameter given a value?"],
+        explain: [
+          "`argument \"rate\" is missing, with no default` means the call left out `rate`, and the function has no default to use instead.",
+          "Hand it over in the call, `add_tax(8.5, rate = 0.1)`, or give it a default in the definition, `function(price, rate = 0.1)`, so that a call can leave it out.",
+          { tip: "To see which arguments a function needs, read its `function(...)` line. For R's own functions, the help page shows the same thing: `?mean`." }
+        ]
+      },
+      {
+        id: "q4", type: "choice", kind: "message",
         prompt: "Rosa tried a 20% rate. Why did R stop?",
         code: "# Price with sales tax added\nadd_tax <- function(price, rate = 0.1) {\n  price * (1 + rate)\n}\nadd_tax(10, tax = 0.2)",
         breaks: { line: 5, fix: "add_tax(10, rate = 0.2)" },
@@ -568,12 +605,12 @@
         ],
         hints: ["Compare the name inside the call with the names inside `function(...)`."],
         explain: [
-          "Arguments are matched to parameters by name, and `add_tax()` has no parameter called `tax`, so R stops with `unused argument (tax = 0.2)`.",
+          "A named argument goes to the parameter with that name, and `add_tax()` has no parameter called `tax`, so R stops with `unused argument (tax = 0.2)`.",
           "Copy the parameter's name exactly: `add_tax(10, rate = 0.2)` gives 12."
         ]
       },
       {
-        id: "q4", type: "truefalse",
+        id: "q5", type: "truefalse",
         statement: "The last line prints `[1] 10.45`, the value `with_tax` held inside the function.",
         code: "# Price with sales tax added, to the cent\nadd_tax <- function(price, rate = 0.1) {\n  with_tax <- price * (1 + rate)\n  round(with_tax, 2)\n}\nburger_tag <- add_tax(9.5)\nwith_tax",
         breaks: { line: 7, fix: "burger_tag" },
@@ -611,10 +648,10 @@
         ]
       },
       {
-        id: "q5", type: "choice", kind: "concept",
+        id: "q6", type: "choice", kind: "concept",
         prompt: "On her own laptop, Rosa runs `library(ggplot2)` and R says `there is no package called 'ggplot2'`. What should she do?",
         options: [
-          { text: "Run `library(ggplot2)` again until the message goes away", why: "Running it again changes nothing: R can't attach a package that isn't on the laptop." },
+          { text: "Call `ggplot2::ggplot()` instead, so she doesn't need `library()`", why: "`ggplot2::` uses one of a package's functions without attaching it, but the package still has to be installed. It isn't, so R gives the same message." },
           { text: "Restart R, then run `library(ggplot2)` again", why: "Restarting doesn't install anything, so the same message comes back." },
           { text: "Nothing is wrong: the package is installed, just not attached yet", why: "*Not attached* shows up differently, as `could not find function` when you call one of its functions. *No package called* means it isn't installed." },
           { text: "Run `install.packages(\"ggplot2\")` once, then `library(ggplot2)`", correct: true, why: "Yes: the package isn't on her laptop yet. Install it once; after that, `library()` attaches it in each session that needs it." }
@@ -624,18 +661,6 @@
           "`install.packages()` downloads a package onto the computer: once. `library()` attaches it: in every session that uses it.",
           "*There is no package called...* means **not installed**. *Could not find function...* usually means **not attached**. To use one function without attaching the package, write the package's name first: `ggplot2::ggplot()`."
         ]
-      },
-      {
-        id: "q6", type: "choice", kind: "function",
-        prompt: "Which line opens the help page for `mean()`, with its arguments and examples?",
-        options: [
-          { text: "`mean()`", why: "That *runs* `mean()` with nothing to average, so R stops with a missing-argument error." },
-          { text: "`?mean`", correct: true, why: "Yes: a question mark in front of a function's name opens its help page." },
-          { text: "`library(mean)`", why: "`library()` attaches packages, and there's no package called `mean`." },
-          { text: "`# mean`", why: "A `#` starts a comment, so R skips the whole line." }
-        ],
-        hints: ["Which symbol asks R a question?"],
-        explain: "`?mean` opens the help page for `mean()`. **Usage** lists the arguments and their defaults, such as `na.rm = FALSE`, and the **Examples** at the bottom are ready to try."
       },
       {
         id: "bug", type: "bug",
