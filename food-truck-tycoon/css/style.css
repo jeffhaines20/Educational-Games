@@ -286,6 +286,14 @@ pre, .console-transcript, .code-view, .table-wrap { max-width: 100%; }
 .rt-table th, .rt-table td { padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .rt-table th { background: #F6EBD8; font-family: var(--font-display); font-weight: 600; }
 .rt-table td.num, .rt-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Tables, tips and quotes written on the chalkboard keep the board's light-on-dark colours. */
+.chalkboard .rt-table { background: rgba(255, 255, 255, 0.06); color: var(--chalk-ink); }
+.chalkboard .rt-table th { background: rgba(255, 255, 255, 0.13); color: var(--chalk-accent); }
+.chalkboard .rt-table th, .chalkboard .rt-table td { border-bottom-color: rgba(255, 255, 255, 0.16); }
+.chalkboard .table-wrap { border: 1px solid rgba(255, 255, 255, 0.18); }
+.chalkboard .callout { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.24); color: var(--chalk-ink); }
+.chalkboard .callout-icon, .chalkboard .callout-warn .callout-icon { color: var(--chalk-accent); }
+.chalkboard .rt-quote { background: rgba(255, 255, 255, 0.09); color: var(--chalk-ink); }
 
 /* ------------------------------------------------------------------------------------ */
 /* Code, console, plots (RStudio-like)                                                   */
