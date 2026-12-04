@@ -413,7 +413,7 @@
       var parts = strikeParts(t);
       var limit = twoStarLimit(items.length);
       var rule = stars < 3
-        ? "No strikes earns 3 stars" + (limit ? (limit === 1 ? "; 1 strike earns 2." : "; up to " + limit + " strikes earns 2.") : ".")
+        ? "A shift with no strikes earns 3 stars" + (limit ? (limit === 1 ? ", and one with 1 strike earns 2." : ", and one with up to " + limit + " strikes earns 2.") : ".")
         : null;
       var hintNote = t.hints ? "You asked Rosa for " + u.plural(t.hints, "hint") + ": hints cost tips, never stars." : null;
       var score = h("div", { class: "close-score" },

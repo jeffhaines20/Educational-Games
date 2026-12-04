@@ -61,7 +61,7 @@
           h("div", null, h("dt", null, "Takings"), h("dd", null, u.money(o.takings || 0))))),
       weeks,
       rounds,
-      h("p", { class: "rep-foot" }, "Each shift is one session of the course. Stars: 3 for no strikes; strikes are wrong answers, hints and Show me."));
+      h("p", { class: "rep-foot" }, "Each shift is one session of the course. Stars: 3 for no strikes; strikes are wrong answers, failed Checks and Show me (hints only cost tips)."));
   }
 
   function asText(r) {

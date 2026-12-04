@@ -20,11 +20,18 @@
  * webR from here too. .mjs/.js are served as JavaScript, .wasm as application/wasm (needed
  * for streaming compilation), .data as application/octet-stream. Paths outside the served
  * folders are refused (403); a directory serves its index.html.
+ *
+ * /webr-br/ serves the same webR the way jsDelivr does, for the test of the runner's lazy-file
+ * repair (js/engine/runner.js, LAZY_FILES): a vfs/ file asked for by a client that accepts
+ * brotli comes compressed, with the compressed Content-Length (HEAD included), and a request
+ * with a Range header gets that slice of the uncompressed file (206). webR then sizes its
+ * on-demand files from the compressed length, as it does from jsDelivr.
  */
 "use strict";
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 
 const GAME = path.resolve(__dirname, "..");
 const WEBR_DIR = path.join(__dirname, ".cache", "webr");
@@ -55,13 +62,48 @@ function resolveFile(base, webrDir, url) {
   if (url.includes("\0")) return 400;
   let root = base;
   let rel = url;
-  if (url === "/webr" || url.startsWith("/webr/")) {
-    root = webrDir;
-    rel = url.slice("/webr".length) || "/";
+  let brotli = false;
+  for (const prefix of ["/webr", "/webr-br"]) {
+    if (url === prefix || url.startsWith(prefix + "/")) {
+      root = webrDir;
+      rel = url.slice(prefix.length) || "/";
+      brotli = prefix === "/webr-br";
+    }
   }
   const file = path.normalize(path.join(root, rel));
   if (file !== root && !file.startsWith(root + path.sep)) return 403;
-  return { file, webr: root === webrDir };
+  return { file, webr: root === webrDir, brotli: brotli && rel.startsWith("/vfs/") };
+}
+
+/** /webr-br/ vfs files, as jsDelivr sends them: { status, headers, body } (see the header).
+ *  Each file is compressed once (quality 5: quick; only "smaller than the file" matters). */
+const brotliCache = new Map();
+function brotli(file, data) {
+  if (!brotliCache.has(file)) {
+    brotliCache.set(file, zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }));
+  }
+  return brotliCache.get(file);
+}
+function cdnStyle(req, file, data) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range || ""));
+  if (range) {
+    const from = Number(range[1]);
+    const to = Math.min(range[2] === "" ? data.length - 1 : Number(range[2]), data.length - 1);
+    if (from > to) return { status: 416, headers: { "Content-Range": "bytes */" + data.length }, body: Buffer.alloc(0) };
+    return {
+      status: 206,
+      headers: { "Content-Range": "bytes " + from + "-" + to + "/" + data.length, "Accept-Ranges": "bytes" },
+      body: data.subarray(from, to + 1),
+    };
+  }
+  if (!/\bbr\b/.test(String(req.headers["accept-encoding"] || ""))) {
+    return { status: 200, headers: { "Accept-Ranges": "bytes" }, body: data };
+  }
+  return {
+    status: 200,
+    headers: { "Content-Encoding": "br", "Accept-Ranges": "bytes", "Vary": "Accept-Encoding" },
+    body: brotli(file, data),
+  };
 }
 
 function createServer(root, webrDir) {
@@ -94,14 +136,16 @@ function createServer(root, webrDir) {
           const hint = found.webr ? " (run: bash tools/fetch_webr.sh)" : "";
           return send(res, 404, "not found: " + url + hint);
         }
-        res.writeHead(200, {
+        const out = found.brotli ? cdnStyle(req, file, data) : { status: 200, headers: {}, body: data };
+        res.writeHead(out.status, Object.assign({
           "Content-Type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream",
-          "Content-Length": data.length,
+          "Content-Length": out.body.length,
           "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "*",
           "Cross-Origin-Resource-Policy": "cross-origin",
           "Cache-Control": found.webr ? "public, max-age=3600" : "no-store",
-        });
-        res.end(req.method === "HEAD" ? undefined : data);
+        }, out.headers));
+        res.end(req.method === "HEAD" ? undefined : out.body);
       });
     });
   });

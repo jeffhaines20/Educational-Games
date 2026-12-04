@@ -20,7 +20,7 @@
  *   shiftRecord(shiftId)         → record | null
  *   saveShiftProgress(shiftId, current) → boolean   (current = the UI's own JSON payload)
  *   clearShiftProgress(shiftId)  → boolean
- *   recordShift(shiftId, { strikes, hints, takings, itemCount })
+ *   recordShift(shiftId, { strikes, takings, itemCount })
  *                                → { stars, firstDone, improved, takingsGained, totalTakings,
  *                                    levelUp: { from, to } | null, unlocked: [featureId] }
  *                                  from/to: { index, title, rank } (FTT.Progress.LEVELS)
@@ -63,8 +63,9 @@
  *     best of every play (each may come from a different play); plays counts finished plays
  *     (replays included); firstDoneAt is the first finish; lastPlayedAt is the last
  *     saveShiftProgress / clearShiftProgress / recordShift. recordShift() clears `current`.
- *   * recordShift(): `strikes` is the shift's total (wrong tries + hints + "show me" uses, as
- *     counted by the UI; never less than `hints`); `takings` is what this play earned (the UI
+ *   * recordShift(): `strikes` is the shift's total (wrong tries, failed Checks and "show me"
+ *     uses, as counted by the UI; hints are not strikes: they only cost the item's tip, so a
+ *     `hints` field is ignored); `takings` is what this play earned (the UI
  *     adds FTT.Progress.takingsFor per item); itemCount defaults to the shift's number of
  *     items. Stars come from FTT.Progress.starsFor. takingsGained is how much the total
  *     takings grew (only a better play adds anything); unlocked lists the truck features this
@@ -1928,8 +1929,7 @@
     if (!rec) return zeroShift(active ? active.profile : null);
     var P = progress();
     var shift = contentShift(shiftId);
-    var hints = clampInt(details.hints, 0, MAX_STRIKES, 0);
-    var strikes = Math.max(clampInt(details.strikes, 0, MAX_STRIKES, 0), hints);
+    var strikes = clampInt(details.strikes, 0, MAX_STRIKES, 0);
     var items = clampInt(details.itemCount, 1, 1000, 0) ||
       (shift && Array.isArray(shift.items) && shift.items.length) || 6;
     var takings = clampInt(details.takings, 0, MAX_TAKINGS, 0);

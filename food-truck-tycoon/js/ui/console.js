@@ -221,7 +221,7 @@
       if (!told) {
         told = true;
         more.textContent = " R runs inside your browser and downloads once (about 14 MB), so the first start can take a minute on a slow connection.";
-        u.announce("R is still downloading. The first start can take a minute.");
+        u.announce("R is still starting. The first start can take a minute.");
       }
       time.textContent = " " + s + " s so far.";
     }

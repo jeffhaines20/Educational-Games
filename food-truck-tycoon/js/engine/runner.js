@@ -59,6 +59,14 @@
  *     FTT.config.webr.urls in turn (each try gives up after config.webr.loadTimeoutMs), then
  *     new WebR({ baseUrl, channelType: PostMessage }) — no cross-origin isolation needed. The
  *     URL that worked is used first for later restarts.
+ *   * On-demand files: webR fetches a few files only when R first reads them (Emscripten lazy
+ *     files): the cairo library behind png() and the fonts it draws text with. Emscripten
+ *     takes such a file's size from a HEAD request's Content-Length and knows only gzip, so a
+ *     server that sends them brotli-compressed (jsDelivr does, to browsers) leaves R files cut
+ *     short, and png() warns "unable to load shared object … cairo.so" and makes no file.
+ *     Before code that opens a file graphics device (FILE_DEVICE) first runs in a session,
+ *     the files R sees at the wrong size (LAZY_FILES) are downloaded whole with fetch() and
+ *     written over the lazy ones. webr.r-wasm.org sends them as they are: nothing to do.
  *   * Console: each line goes in with webR.writeConsole(); a reader loop on webR.read() takes
  *     stdout, stderr, prompts and canvas messages. After each prompt a "sync" (webr::eval_js
  *     flushes R's stdout/stderr and prints a private marker line) ends the line, so output
@@ -106,6 +114,26 @@
   var MAX_PLOTS = 12;             // plots kept per run
   var MAX_LINE_BYTES = 4000;      // R's console reads at most 4096 bytes per line
   var DEFAULT_WEBR_VERSION = "0.3.3";
+  // webR 0.3.3's on-demand files (see "On-demand files" above) and their real sizes in bytes.
+  var LAZY_FILES = {
+    "/usr/lib/R/library/grDevices/libs/cairo.so": 4548053,
+    "/usr/lib/R/library/translations/DESCRIPTION": 238,
+    "/etc/fonts/fonts.conf": 1089,
+    "/usr/share/fonts/NotoSans-Bold.ttf": 419112,
+    "/usr/share/fonts/NotoSans-BoldItalic.ttf": 434972,
+    "/usr/share/fonts/NotoSans-Italic.ttf": 434796,
+    "/usr/share/fonts/NotoSans-Regular.ttf": 418820,
+    "/usr/share/fonts/NotoSansMono-Bold.ttf": 387484,
+    "/usr/share/fonts/NotoSansMono-Regular.ttf": 388660,
+    "/usr/share/fonts/NotoSerif-Bold.ttf": 497856,
+    "/usr/share/fonts/NotoSerif-BoldItalic.ttf": 517616,
+    "/usr/share/fonts/NotoSerif-Italic.ttf": 514648,
+    "/usr/share/fonts/NotoSerif-Regular.ttf": 494504,
+    "/var/cache/fontconfig/3830d5c3ddfd5cd38a049b759396e72e-le32d8.cache-7": 14080,
+    "/var/cache/fontconfig/CACHEDIR.TAG": 200
+  };
+  // Code that may open one of R's cairo file devices (they need the files above).
+  var FILE_DEVICE = /\b(?:png|jpeg|bmp|tiff|svg|cairo_pdf|cairo_ps)\s*\(/;
   // Each is a syntax error in some state of an unfinished expression and harmless text
   // inside a string in the others: outside a string, inside "…", inside '…', inside `…`.
   var ESCAPES = ["\u0001", "\"\u0001", "'\u0001", "`\u0001"];
@@ -452,6 +480,8 @@
     this.pageByDevice = {};
     this.plotMode = "png";
     this.baseEnv = null;
+    this.baseUrl = null;                // where webR came from (http/https: the browser)
+    this.lazyChecked = false;           // repairLazyFiles() has run in this session
   }
 
   Session.prototype.handle = function (msg) {
@@ -604,6 +634,53 @@
     return problems;
   };
 
+  /**
+   * Once per session, before code that may open a file graphics device: the on-demand files
+   * R sees at another size than LAZY_FILES says are downloaded whole (fetch() undoes any
+   * compression) and written over the lazy ones, when the download's size differs from what
+   * R sees. → the number of files replaced. A download that fails leaves that file as it was
+   * (R then reports its own warning). Asking R for the sizes sends a HEAD request per file,
+   * so it gets fetchMs (the load timeout), like the downloads, not the run timeout.
+   */
+  Session.prototype.repairLazyFiles = async function (ms, fetchMs) {
+    if (this.lazyChecked) return 0;
+    this.lazyChecked = true;
+    var base = this.baseUrl;
+    if (!base || !/^https?:/i.test(base) || typeof fetch !== "function") return 0;
+    var paths = Object.keys(LAZY_FILES);
+    var seen;
+    try {
+      seen = String(await this.ev("evalRString", "paste(file.size(c(" + paths.map(rString).join(", ") +
+        ")), collapse = \" \")", { env: this.baseEnv }, fetchMs)).split(" ").map(Number);
+    } catch (e) {
+      if (isTimeout(e) || this.closed) throw e;
+      return 0;
+    }
+    var wrong = paths.filter(function (path, i) { return seen[i] !== LAZY_FILES[path]; });
+    var downloads = await Promise.all(wrong.map(function (path) {
+      var got = fetch(base + "vfs" + path).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.arrayBuffer();
+      });
+      return withTimeout(got, fetchMs, "Downloading " + path).then(function (buf) {
+        return new Uint8Array(buf);
+      }, function () { return null; });
+    }));
+    var replaced = 0;
+    for (var i = 0; i < wrong.length; i++) {
+      var bytes = downloads[i];
+      if (!bytes || bytes.length === seen[paths.indexOf(wrong[i])]) continue;
+      try {
+        await withTimeout(this.webR.FS.unlink(wrong[i]), ms);
+        await withTimeout(this.webR.FS.writeFile(wrong[i], bytes), ms);
+        replaced++;
+      } catch (e) {
+        if (isTimeout(e) || this.closed) throw e;
+      }
+    }
+    return replaced;
+  };
+
   Session.prototype.tokens = async function (code, ms) {
     return parseTokenRows(await this.ev("evalRString", tokensCode(code), { env: this.baseEnv }, ms));
   };
@@ -749,7 +826,7 @@
     var version = typeof cfg.version === "string" ? cfg.version : DEFAULT_WEBR_VERSION;
     var urls = Array.isArray(cfg.urls) && cfg.urls.length ? cfg.urls
       : typeof FTT.webrUrls === "function" ? FTT.webrUrls(version)
-      : ["https://cdn.jsdelivr.net/npm/webr@" + version + "/dist/", "https://webr.r-wasm.org/v" + version + "/"];
+      : ["https://webr.r-wasm.org/v" + version + "/", "https://cdn.jsdelivr.net/npm/webr@" + version + "/dist/"];
     return urls.map(function (url) {
       var base = absoluteUrl(String(url).replace(/\/?$/, "/"));
       return { label: String(url), baseUrl: base, module: function () { return import(base + "webr.mjs"); } };
@@ -834,6 +911,7 @@
           setStatus("loading", { source: src.label, phase: "start", attempt: i + 1, of: list.length });
           webR = new mod.WebR({ baseUrl: src.baseUrl, channelType: mod.ChannelType.PostMessage });
           var sess = new Session(webR, makeCanvas);
+          sess.baseUrl = src.baseUrl;
           try {
             await withTimeout(sess.start(ms, options.plotMode), ms, "Starting R");
           } catch (e) {
@@ -966,6 +1044,9 @@
         await sess.reset(ms);
         var missing = await sess.writeFiles(asList(spec.files), getFile, ms);
         if (missing.length) result.setupError = "Missing data file: " + missing.join(", ");
+        if (FILE_DEVICE.test(code) || FILE_DEVICE.test(String(spec.setup || ""))) {
+          await sess.repairLazyFiles(ms, loadTimeout());
+        }
         var tokens = [];
         try { tokens = await sess.tokens(code, ms); } catch (e) { if (isTimeout(e) || sess.closed) throw e; }
         result.style = styleFrom(tokens, code);
@@ -1084,6 +1165,7 @@
     normaliseCode: normaliseCode, isBlank: isBlank, rString: rString, utf8Length: utf8Length,
     base64: base64, parseTokenRows: parseTokenRows, styleFrom: styleFrom, usesFrom: usesFrom,
     failMessage: failMessage, tokensCode: tokensCode, initCode: initCode, RESET_CODE: RESET_CODE,
-    ESCAPES: ESCAPES, LIMITS: { lines: MAX_LINES, text: MAX_TEXT, plots: MAX_PLOTS, lineBytes: MAX_LINE_BYTES }
+    ESCAPES: ESCAPES, LIMITS: { lines: MAX_LINES, text: MAX_TEXT, plots: MAX_PLOTS, lineBytes: MAX_LINE_BYTES },
+    LAZY_FILES: LAZY_FILES, FILE_DEVICE: FILE_DEVICE
   };
 })(typeof window !== "undefined" ? window : globalThis);

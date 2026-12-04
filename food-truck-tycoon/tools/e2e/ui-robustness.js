@@ -11,13 +11,17 @@
  *   file://            opened from disk with no network: title, new game, a quick question,
  *                      the plain editor and the till's RStudio fallback
  *   R unavailable      webR can't be downloaded: "R couldn't start", quick questions work, the
- *                      till offers Try it in RStudio (a script to download), Rosa's answer and
- *                      "I've done it in RStudio" (no takings), and the shift can be closed
+ *                      till's console says R isn't available, the till offers Try it in RStudio
+ *                      (a script to download), Rosa's answer and "I've done it in RStudio" (no
+ *                      takings), and the shift can be closed
  *   mock SCORM         an LMS (SCORM 1.2 API) on the page: no save slots, the learner's name,
  *                      score and status reach the LMS, settings without switching player or
  *                      importing a code, and the profile comes back from suspend_data
  *   ?hints=off         no "Ask Rosa" on any kind of item
  *   ?editor=plain      a plain text area (CodeMirror is never requested); Run and Check work
+ *   compressing CDN    R from a server that sends webR's on-demand files brotli-compressed, as
+ *                      jsDelivr does (the dev server's /webr-br/): saving a chart with png()
+ *                      still works (the runner repairs the files; see LAZY_FILES in runner.js)
  *   corrupt save       an unreadable slot (cleared from the slots screen), a profile with
  *                      wrong types, and a garbled shift in progress
  *   missing content    a shift file 404s: a quiet notice names it, its shifts show as missing,
@@ -163,6 +167,9 @@ async function main() {
     const till = await solveUntil(page, FIRST, "till");
     await page.waitForSelector(".item-stage .till-fallback .fallback-box");
     await expectContrast(page, "the till's RStudio fallback");
+    const consoleSays = plain(await page.textContent(".item-stage .console-body"));
+    assert(/R isn't available in this browser/.test(consoleSays) && /Try it in RStudio/.test(consoleSays),
+      "the console says R isn't available and points to Try it in RStudio: " + consoleSays);
     // Run is harmless.
     await page.click(".item-stage .btn-run");
     await page.waitForTimeout(300);
@@ -286,6 +293,30 @@ async function main() {
       console.log("       (no tools/.cache/webr: Run and Check not tried)");
     }
     assert(!game.requests.some((u) => /codemirror/i.test(u)), "CodeMirror was never downloaded");
+  });
+
+  // -------------------------------------------------------------------------------------
+  // jsDelivr sends webR's on-demand files (the cairo library behind png() and its fonts)
+  // brotli-compressed, with the compressed length, which webR takes as each file's size; the
+  // dev server's /webr-br/ does the same. Without the runner's repair, png() can't load cairo.
+  const isPngTill = (x) => x.type === "till" && /\bpng\(/.test(x.solution || "");
+  const PANEL = C.shifts().find((s) => s.items.some(isPngTill));
+  await runCase("compressing CDN: png() still works", {
+    localWebR: false,
+    config: { webr: { urls: ["/webr-br/"] } }
+  }, async (game, page) => {
+    if (!L.hasLocalWebR()) { console.log("       (no tools/.cache/webr: not tried)"); return; }
+    assert(PANEL, "a till task saves a chart with png()");
+    await L.newGame(page, "Kit");
+    const till = await L.openAtItem(page, PANEL.id, PANEL.items.findIndex(isPngTill));
+    assert(await L.waitForR(page), "R is ready");
+    await L.setCode(page, till.solution);
+    await page.click(".item-stage .btn-check");
+    await L.waitIdle(page);
+    const shown = plain(await page.textContent(".item-stage .console-transcript"));
+    assert(!/cairo|Warning/.test(shown), "png() worked; the console shows: " + shown.slice(0, 400));
+    await page.waitForSelector(".item-stage .item.is-solved", { timeout: 60000 });
+    assert(game.requests.some((u) => /\/webr-br\/vfs\//.test(u)), "the on-demand files came from /webr-br/");
   });
 
   // -------------------------------------------------------------------------------------

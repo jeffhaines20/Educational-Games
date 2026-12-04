@@ -223,7 +223,7 @@ Defaults, then `window.FTT_CONFIG`, then URL parameters.
 | `saveSlots` | `3` | |
 | `revealAfter` | `2` | |
 | `hints` | `true` | `?hints=off` |
-| `webr` | `{ version: "0.3.3", urls: ["https://cdn.jsdelivr.net/npm/webr@0.3.3/dist/", "https://webr.r-wasm.org/v0.3.3/"], loadTimeoutMs: 120000 }` | `?localWebR=1` (localhost only) uses `/webr/` from the dev server |
+| `webr` | `{ version: "0.3.3", urls: ["https://webr.r-wasm.org/v0.3.3/", "https://cdn.jsdelivr.net/npm/webr@0.3.3/dist/"], loadTimeoutMs: 120000 }` (webR's own host first: jsDelivr compresses the files webR loads on demand, which the runner must repair before `png()` works) | `?localWebR=1` (localhost only) uses `/webr/` from the dev server |
 | `runTimeoutMs` | `15000` | a run with no prompt back in time restarts R |
 | `codeEditor` | `"auto"` | `?editor=plain` (CodeMirror 5 from cdnjs, textarea fallback) |
 | `scorm` | `{ enabled: true, completionThreshold: 1.0, allowImport: false }` | |
@@ -256,7 +256,7 @@ API (copies returned; writes persist at once; never throws on storage failure):
 `currentSlot()`, `deleteSlot(slot)`, `rename(name)`, `setTruck(truck)`, `settings()`,
 `setSetting(key, value)`, `hasSeen(key)`, `markSeen(key)`, `shiftRecord(id)`,
 `saveShiftProgress(id, current)`, `clearShiftProgress(id)`,
-`recordShift(id, { strikes, hints, takings, itemCount })` →
+`recordShift(id, { strikes, takings, itemCount })` (hints are not strikes) →
 `{ stars, firstDone, improved, takingsGained, totalTakings, levelUp: {from,to}|null, unlocked: [featureId] }`,
 `recordRound(id, score, of)` → `{ best, isBest, unlocked: [featureId] }`,
 `saveDraft(key, code)`, `draft(key)`, `exportCode()`, `importCode(code, slot)`,
@@ -298,6 +298,14 @@ so everything printed is exactly what R 4.3.3 prints in RStudio's console. Prove
   `canvasImage` with an `ImageBitmap`): keep the **last image of each page**, convert to a
   PNG data URL for display. `png("x.png") … dev.off()` works (writes to the virtual folder;
   `dev.off()` then prints the device that becomes current, e.g. `canvas 2`).
+* On-demand files: webR downloads the cairo library behind `png()` and its fonts only when R
+  first reads them (Emscripten lazy files), sizing each from a HEAD request's Content-Length.
+  jsDelivr sends them brotli-compressed with the compressed length, so from there R would get
+  them cut short and `png()` would fail ("unable to load shared object … cairo.so"). Before
+  code that opens a file graphics device first runs in a session, the runner asks R for those
+  files' sizes, and re-downloads with `fetch()` and rewrites any that differ from the real
+  sizes (`LAZY_FILES` in runner.js). That's why `webr.r-wasm.org`, which sends them as they
+  are, is tried first.
 * Every **Check** (and every Run) starts clean: remove all objects in the global environment,
   close graphics devices, re-write the data files, run the task's hidden `setup`, then the
   student's code line by line. This is "run the whole script from the top", like *Source*.

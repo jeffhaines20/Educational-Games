@@ -1045,7 +1045,7 @@
         fb.clear();
         u.clear(plotsBody);
         plotsPane.hidden = true;
-        consoleIdle("Rosa's answer is in the editor. Press Run to see what it prints, or Check my answer.");
+        consoleIdle("Press Run to see what Rosa's answer prints.");
         renderShowMe();
         changed("showme");
         if (editor) editor.focus();

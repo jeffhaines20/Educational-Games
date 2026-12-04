@@ -109,8 +109,9 @@ codes don't expire.
   code is easier with a keyboard.
 * **An internet connection, the first time R is used.** The game downloads R (webR, about
   15 MB) the first time a student opens a shift, and the browser keeps it after that. It comes
-  from `cdn.jsdelivr.net`, or `webr.r-wasm.org` if that fails. The code editor comes from
-  `cdnjs.cloudflare.com`. If a school network blocks these, ask IT to allow them.
+  from `webr.r-wasm.org` (webR's own site), or `cdn.jsdelivr.net` if that fails. The code
+  editor comes from `cdnjs.cloudflare.com`. If a school network blocks these, ask IT to allow
+  them.
 * **Without R, students can still do most of the game.** Every question still works, because
   the outputs are stored in the game. Each coding task offers **Try it in RStudio**, which
   downloads a starter script and the data files. *I've done it in RStudio* then lets the

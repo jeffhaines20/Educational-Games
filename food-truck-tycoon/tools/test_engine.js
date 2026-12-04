@@ -289,7 +289,7 @@ function test(name, fn) { tests.push({ name, fn }); }
 // FTT.config
 // ---------------------------------------------------------------------------
 
-const DEFAULT_WEBR_URLS = ["https://cdn.jsdelivr.net/npm/webr@0.3.3/dist/", "https://webr.r-wasm.org/v0.3.3/"];
+const DEFAULT_WEBR_URLS = ["https://webr.r-wasm.org/v0.3.3/", "https://cdn.jsdelivr.net/npm/webr@0.3.3/dist/"];
 
 test("config: defaults match docs/DESIGN.md §5.1", () => {
   const { FTT } = makeEngine({ files: ["js/config.js"] });
@@ -300,7 +300,7 @@ test("config: defaults match docs/DESIGN.md §5.1", () => {
     codeMirror: { version: "5.65.16", url: "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/" },
     scorm: { enabled: true, completionThreshold: 1, allowImport: false }, scormRequired: false,
   });
-  assert.deepStrictEqual(plain(FTT.webrUrls("0.4.1")), ["https://cdn.jsdelivr.net/npm/webr@0.4.1/dist/", "https://webr.r-wasm.org/v0.4.1/"]);
+  assert.deepStrictEqual(plain(FTT.webrUrls("0.4.1")), ["https://webr.r-wasm.org/v0.4.1/", "https://cdn.jsdelivr.net/npm/webr@0.4.1/dist/"]);
 });
 
 test("config: FTT_CONFIG overrides are validated; unknown keys are kept", () => {
@@ -314,7 +314,7 @@ test("config: FTT_CONFIG overrides are validated; unknown keys are kept", () => 
   const c = plain(FTT.config);
   assert.deepStrictEqual([c.saveSlots, c.revealAfter, c.hints, c.title, c.storageKey, c.version, c.runTimeoutMs, c.codeEditor],
     [10, 3, true, "Food Truck Tycoon", "ftt-test", "2.0.0", 1000, "plain"]);
-  assert.deepStrictEqual(c.webr, { version: "0.4.0", urls: ["https://cdn.jsdelivr.net/npm/webr@0.4.0/dist/", "https://webr.r-wasm.org/v0.4.0/"], loadTimeoutMs: 5000 },
+  assert.deepStrictEqual(c.webr, { version: "0.4.0", urls: ["https://webr.r-wasm.org/v0.4.0/", "https://cdn.jsdelivr.net/npm/webr@0.4.0/dist/"], loadTimeoutMs: 5000 },
     "another webR version brings its own CDN URLs");
   assert.deepStrictEqual(c.scorm, { enabled: false, completionThreshold: 0.8, allowImport: true });
   assert.deepStrictEqual([c.scormRequired, c.extra, FTT.config.polluted], [true, 7, undefined]);
@@ -582,9 +582,10 @@ test("save: recordShift — stars, takings with tips, replays keep the best, lev
   assert.deepStrictEqual([r.shiftId, r.bestStars, r.bestTakings, r.previousStars, r.previousTakings, r.strikes, r.takings, r.garage, r.level.index],
     ["1.1", 2, 130, 0, 0, 1, 130, [], 0]);
   assert.deepStrictEqual(plain(S.shiftRecord("1.1")), { done: true, bestStars: 2, bestTakings: 130, plays: 1, firstDoneAt: at(1), lastPlayedAt: at(1), current: null });
-  // Hints are strikes too: strikes is never less than hints (1.2 has 7 items: 4 strikes → ★).
-  r = plain(S.recordShift("1.2", { strikes: 0, hints: 4, takings: 50 }));
-  assert.deepStrictEqual([r.stars, r.strikes, r.unlocked], [1, 4, ["menu-board"]]);
+  // Hints are not strikes (they only cost tips), so a `hints` field changes nothing:
+  // 1.2 has 7 items, and 3 strikes → ★★ however many hints were taken.
+  r = plain(S.recordShift("1.2", { strikes: 3, hints: 4, takings: 50 }));
+  assert.deepStrictEqual([r.stars, r.strikes, r.unlocked], [2, 3, ["menu-board"]]);
   // A worse replay changes nothing but the play count; better ones improve what got better.
   e.timers.advance(60000);
   r = plain(S.recordShift("1.1", { strikes: 5, takings: 60 }));

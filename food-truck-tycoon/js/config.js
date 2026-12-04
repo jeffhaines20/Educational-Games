@@ -41,11 +41,16 @@
   var WEBR_VERSION = "0.3.3";                 // = R 4.3.3, the course's R
   var CODEMIRROR_VERSION = "5.65.16";
 
-  /** The CDN base URLs for a webR version, tried in order. */
+  /**
+   * The CDN base URLs for a webR version, tried in order. webR's own host comes first: it
+   * sends the files webR fetches on demand (the graphics library behind png(), fonts) as
+   * they are. jsDelivr compresses them, which the runner has to repair before png() works
+   * (see "On-demand files" in js/engine/runner.js), so it is only the fallback.
+   */
   function webrUrls(version) {
     return [
-      "https://cdn.jsdelivr.net/npm/webr@" + version + "/dist/",
-      "https://webr.r-wasm.org/v" + version + "/"
+      "https://webr.r-wasm.org/v" + version + "/",
+      "https://cdn.jsdelivr.net/npm/webr@" + version + "/dist/"
     ];
   }
 

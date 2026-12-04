@@ -1191,3 +1191,7 @@ html.reduce-motion .sparkle { display: none; }
 .round-going { margin: 0.1rem 0 0; font-size: 0.9rem; font-weight: 700; color: var(--warn); }
 .round-saved { display: flex; align-items: center; gap: 0.45rem; margin: 0.8rem 0 0; padding: 0.55rem 0.8rem; border-radius: 12px; background: var(--warn-soft); border: 1px solid #E8C46A; font-weight: 600; }
 .round-saved .icon { color: var(--warn); flex: none; }
+
+/* "Starting R…" in the till's console: the spinner beside the (wrapping) text. */
+.console-wait { display: flex; align-items: flex-start; gap: 0.5rem; }
+.console-wait .spinner { flex: none; margin-top: 0.2em; }

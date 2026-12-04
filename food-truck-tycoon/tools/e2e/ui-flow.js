@@ -390,7 +390,7 @@ async function main() {
     const said = plain(await page.textContent(".close-strikes"));
     assert(said === expected, "the close explains the strikes: \"" + said + "\" (expected \"" + expected + "\")");
     const rule = plain(await page.textContent(".close-rule"));
-    assert(rule.includes("No strikes earns 3 stars") && rule.includes("You asked Rosa for 1 hint: hints cost tips, never stars."), "the close says what earns more stars and that hints don't cost them: " + rule);
+    assert(rule.includes("A shift with no strikes earns 3 stars") && rule.includes("You asked Rosa for 1 hint: hints cost tips, never stars."), "the close says what earns more stars and that hints don't cost them: " + rule);
     const stars = await page.evaluate(({ s, n }) => FTT.Progress.starsFor(s, n), { s: strikes, n: items.length });
     const featureText = plain(await page.textContent(".close-feature"));
     assert(featureText.includes(feature.name), "the close names the new feature: " + featureText);
@@ -546,6 +546,33 @@ async function main() {
     assert(shown === have && have >= ids.length, "every unlocked feature is drawn (" + shown + " of " + have + ")");
     assert(!(await page.$(".lot-truck svg .feat-locked")), "no outline once every shift here is done");
     await shot(page, "17-lot-many-features");
+  });
+
+  await step("a shift in progress is matched to its items by id", async () => {
+    // As if the shift's items had changed since it was saved: one answer is for an item that
+    // has moved, one for an item that has gone, and the item on screen has gone too.
+    const s = C.shifts().find((x) => x.id !== SHIFT);
+    const quickOnes = s.items.filter((x) => x.type === "choice" || x.type === "truefalse");
+    const moved = quickOnes[1];
+    const kept = [s.items[0].id, moved.id];
+    const first = s.items.findIndex((x) => !kept.includes(x.id));
+    await page.evaluate(({ id, cur }) => FTT.Save.saveShiftProgress(id, cur), { id: s.id, cur: {
+      v: 2, phase: "items", item: 0, itemId: "no-such-item", salt: 3,
+      answers: [{ id: moved.id, s: 0, h: 0, ok: 1, t: 15 }, { id: "no-such-item", s: 1, ok: 1, t: 10 }, { id: s.items[0].id, s: 0, h: 0, ok: 1, t: 15 }]
+    } });
+    await L.openShift(page, s.id);
+    await expectItem(page, s.items[first].id);
+    const counter = plain(await page.textContent(".item-counter"));
+    assert(counter.startsWith((first + 1) + " of " + s.items.length), "it opens on the first item not yet done: " + counter);
+    assert((await page.$$(".sb-dot.is-done")).length === 2, "the two answers that still fit are kept");
+    assert(plain(await page.textContent(".sb-takings-value")) === "$30", "their takings are kept, the dropped one's aren't");
+    // The next save writes ids and leaves out what isn't needed.
+    await L.solveItem(page, s.items[first]);
+    const cur = await page.evaluate((id) => FTT.Save.shiftRecord(id).current, s.id);
+    assert(cur.v === 2 && cur.itemId === s.items[first].id, "the save names the item on screen: " + JSON.stringify(cur).slice(0, 200));
+    assert(cur.answers.filter(Boolean).every((a) => typeof a.id === "string"), "every saved answer has its item's id");
+    assert(!cur.answers.some((a) => a && a.id === "no-such-item"), "the unknown answer is dropped");
+    assert(JSON.stringify(cur).length < 600, "the saved shift stays small: " + JSON.stringify(cur).length + " characters");
   });
 
   // A shift saved at its till task opens straight onto it (used for the till screens below).

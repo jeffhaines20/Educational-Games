@@ -313,6 +313,25 @@ test("helpers: code normalisation, blanks, UTF-8 lengths, R strings", () => {
   assert.deepStrictEqual(Object.keys(FTT.R).sort(), ["MESSAGES", "_internals", "check", "close", "createRunner", "info", "load", "onStatus", "reset", "run", "status"]);
 });
 
+test("on-demand files: LAZY_FILES matches webR's list and sizes; FILE_DEVICE spots png()", () => {
+  const I = FTT.R._internals;
+  const yes = ["png(\"a.png\")", "png (\"a.png\")", "jpeg(\"a.jpg\")", "x <- 1; svg(\"a.svg\")", "cairo_pdf(\"a.pdf\")"];
+  const no = ["pngs <- 1", "png_file <- \"a.png\"", "plot(1:3)", "pdf(\"a.pdf\")", "dev.off()"];
+  assert.deepStrictEqual(yes.map((c) => I.FILE_DEVICE.test(c)), yes.map(() => true));
+  assert.deepStrictEqual(no.map((c) => I.FILE_DEVICE.test(c)), no.map(() => false));
+  // The table must list exactly the files webR's R.bin.js loads on demand, at their real sizes
+  // (a new webR version needs a new table; the repair still works, but checks every file).
+  const binJs = path.join(WEBR_DIR, "R.bin.js");
+  if (!fs.existsSync(binJs)) { console.log("       (no tools/.cache/webr: sizes not compared)"); return; }
+  const listed = {};
+  const re = /^loadFile\('([^']*)','([^']*)','(vfs[^']*)'\)/gm;
+  for (let m; (m = re.exec(fs.readFileSync(binJs, "utf8")));) {
+    listed[m[1] + "/" + m[2]] = fs.statSync(path.join(WEBR_DIR, m[3])).size;
+  }
+  assert.ok(Object.keys(listed).length > 0, "R.bin.js lists on-demand files");
+  assert.deepStrictEqual(I.LAZY_FILES, listed);
+});
+
 // ---------------------------------------------------------------------------
 
 (async () => {
