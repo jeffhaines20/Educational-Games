@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Food Truck Tycoon: SCORM 1.2 package manifest (template).
+  tools/build.py copies this file to the root of dist/food-truck-tycoon-scorm.zip, next to
+  index.html (the single-file build of the game). One SCO: the whole game.
+  The game reports cmi.core.score.raw (the percentage of the 16 shifts done, once there is
+  progress), cmi.core.lesson_status (incomplete, then completed once every shift is done, or
+  the share set by FTT_CONFIG.scorm.completionThreshold) and keeps the player's progress in
+  cmi.suspend_data. No mastery score is set, so the LMS never turns "incomplete" into "failed".
+  R (webR) and the code editor load from public CDNs at run time; everything else is inside
+  index.html. The ADL schema files are not bundled, so no xsi:schemaLocation is given.
+-->
+<manifest identifier="food-truck-tycoon" version="1.0"
+          xmlns="http://www.imsproject.org/xsd/imscp_rootv1p1p2"
+          xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2">
+  <metadata>
+    <schema>ADL SCORM</schema>
+    <schemaversion>1.2</schemaversion>
+  </metadata>
+  <organizations default="food-truck-tycoon-org">
+    <organization identifier="food-truck-tycoon-org">
+      <title>Food Truck Tycoon</title>
+      <item identifier="food-truck-tycoon-item" identifierref="food-truck-tycoon-sco" isvisible="true">
+        <title>Food Truck Tycoon</title>
+      </item>
+    </organization>
+  </organizations>
+  <resources>
+    <resource identifier="food-truck-tycoon-sco" type="webcontent" adlcp:scormtype="sco" href="index.html">
+      <file href="index.html"/>
+    </resource>
+  </resources>
+</manifest>
