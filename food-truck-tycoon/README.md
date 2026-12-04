@@ -65,12 +65,14 @@ deal, so the game is careful not to claim that the deal *causes* bigger orders.)
      **Run** is free and shows the console and any chart; **Check** marks the work.
    * **One of Barry's scripts:** find the line that breaks, pick the fix, then see the
      broken and fixed versions side by side with their output.
-3. **Ask Rosa** for a hint, or after two wrong tries choose **Show me**. Each hint, wrong pick
-   or failed Check is a strike.
+3. **Ask Rosa** for a hint whenever you like: it costs only that question's tip. After two
+   wrong tries, **Show me** reveals the answer. Each wrong pick, failed Check or Show me is a
+   strike.
 4. **Closing the shift.** Students earn takings and stars:
    * **Takings:** $10 for a quick question, $20 for one of Barry's scripts and $30 for a
-     coding task, with a 50 % tip for each one solved with no strike.
-   * **Stars:** ★★★ for a shift with no strikes, fewer with more.
+     coding task, with a 50 % tip for each one solved with no strike and no hint.
+   * **Stars:** ★★★ for a shift with no strikes, fewer with more. The close screen says where
+     the strikes came from.
 
    The new truck feature then appears.
 
