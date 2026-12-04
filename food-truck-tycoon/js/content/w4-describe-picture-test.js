@@ -86,10 +86,9 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "typical_order", fail: "Store the answer in `typical_order`." },
-          { r: "!is.na(typical_order)", fail: "`typical_order` is `NA`: leave out the missing totals with `na.rm = TRUE`." },
-          { r: "isTRUE(all.equal(typical_order, 11.61))", fail: "Not quite: the display needs the middle order total, which `median()` gives." },
-          { uses: ["median"], fail: "Use `median()` for this one." },
-          { output: "[1] \"11.61\"", fail: "Keep the last line, so the answer prints with two decimals." }
+          { r: "length(typical_order) != 1 || !is.na(typical_order)", fail: "`typical_order` is `NA`: leave out the missing totals with `na.rm = TRUE`." },
+          { r: "isTRUE(all.equal(as.vector(typical_order), 11.61))", fail: "Not quite: `typical_order` should be the middle value of `orders$order_total`, which `median()` gives." },
+          { outputMatches: "^(\\[1\\] )?\"?11\\.61\"?\\s*$", fail: "Keep the last line, so the answer prints with two decimals." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# The middle order total, leaving out the missing ones\ntypical_order <- median(orders$order_total, na.rm = TRUE)\nsprintf(\"%.2f\", typical_order)",
         hints: [
@@ -144,6 +143,7 @@
           { exists: "total_breaks", fail: "Store the bar edges in `total_breaks`." },
           { r: "isTRUE(all.equal(as.numeric(total_breaks), as.numeric(4:20)))", fail: "`total_breaks` should be 4, 5, 6 and so on, up to 20." },
           { uses: ["hist"], fail: "Draw the chart with `hist()`." },
+          { r: "!inherits(.Last.value, \"histogram\") || isTRUE(all.equal(as.numeric(.Last.value$breaks), as.numeric(4:20)))", fail: "The bars should use your edges: hand `total_breaks` to `hist()` with `breaks = total_breaks`." },
           { plot: true, fail: "Draw the histogram." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# Bar edges every dollar, from 4 to 20\ntotal_breaks <- seq(4, 20, by = 1)\nhist(orders$order_total, breaks = total_breaks)",
@@ -320,10 +320,13 @@
         setup: "orders <- read.csv(\"truck_orders.csv\")\norders$deal <- trimws(tolower(orders$deal))",
         starter: "combo_totals <- orders$order_total[orders$deal == \"combo\"]\n# The same for orders with no deal\nnone_totals <- ___\n# Could the gap between their means be chance?\n___",
         checks: [
+          { r: "!exists(\"none_totals\") || !is.null(none_totals)", fail: "`none_totals` is `NULL`: a column name is misspelled. Copy `order_total` and `deal` exactly." },
+          { r: "!exists(\"none_totals\") || length(none_totals) > 0", fail: "`none_totals` is empty: no order matched. The deals are written in lower case, like `\"none\"`." },
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "none_totals", fail: "Store the no-deal order totals in `none_totals`." },
-          { r: "length(none_totals) == 100 & isTRUE(all.equal(mean(none_totals, na.rm = TRUE), 10.4919354839))", fail: "`none_totals` should hold the 100 order totals whose deal is `\"none\"`." },
+          { r: "isTRUE(all.equal(sort(none_totals), local({ o <- read.csv(\"truck_orders.csv\"); sort(o$order_total[trimws(tolower(o$deal)) == \"none\"]) })))", fail: "`none_totals` should hold the order totals whose deal is `\"none\"`." },
           { uses: ["t.test"], fail: "Compare the two groups with `t.test()`." },
+          { outputMatches: "Two Sample t-test", fail: "Compare the two groups: hand `t.test()` both `combo_totals` and `none_totals`." },
           { outputMatches: "p-value < 2\\.2e-16", fail: "Run `t.test(combo_totals, none_totals)` so its output prints." }
         ],
         solution: "combo_totals <- orders$order_total[orders$deal == \"combo\"]\n# The same for orders with no deal\nnone_totals <- orders$order_total[orders$deal == \"none\"]\n# Could the gap between their means be chance?\nt.test(combo_totals, none_totals)",
@@ -423,12 +426,13 @@
         id: "till-1", type: "till",
         prompt: [
           "The side panel will show how customers rate the truck. `orders` is ready, with the three `-1` ratings already set to `NA`.",
-          "Count the orders with each number of stars using `table()`, then draw the counts with `barplot()`. Give the chart a title and a y-axis label, and keep `las = 1` for upright numbers."
+          "Count the orders with each number of stars using `table()`, and store the counts in `rating_counts`. Then draw them with `barplot()`. Give the chart a title and a y-axis label, and keep `las = 1` for upright numbers."
         ],
         files: ["truck_orders.csv"],
         setup: "orders <- read.csv(\"truck_orders.csv\")\norders$rating[orders$rating == -1] <- NA",
         starter: "# How many orders got each number of stars?\nrating_counts <- ___\n# A title, a y-axis label and upright numbers\nbarplot(rating_counts, main = ___, ylab = ___, las = 1)",
         checks: [
+          { r: "!exists(\"rating_counts\") || length(rating_counts) > 0", fail: "`rating_counts` is empty, so there's nothing to draw: check the column's name, `rating`, letter by letter." },
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "rating_counts", fail: "Store the counts in `rating_counts`." },
           { r: "isTRUE(all.equal(as.vector(rating_counts), c(19, 70, 110, 98)))", fail: "`rating_counts` should count the orders with each rating: use `table()` on `orders$rating`." },
@@ -602,7 +606,10 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { r: "length(table(orders$deal)) == 3", fail: "`orders$deal` should have exactly 3 spellings: `trimws()` and `tolower()` together fix it." },
-          { outputMatches: "combo +13\\.46854", fail: "The summary should show the mean with each deal: put `mean` after `FUN =`." }
+          { uses: ["aggregate"], fail: "Use `aggregate()` for the summary." },
+          { outputMatches: "^ *[0-9]+ +(combo|COMBO) +\\S", fail: "Print the summary, so the mean with each deal shows in the console." },
+          { outputMatches: "^ *[0-9]+ +(combo|COMBO) +[0-9]", fail: "The means are `NA`, because some totals are missing. Add `na.rm = TRUE`, or use the formula `order_total ~ deal`, which leaves them out." },
+          { outputMatches: "(combo|COMBO) +13\\.46854", fail: "The summary should show the mean with each deal: put `mean` after `FUN =`." }
         ],
         solution: "# Clean: one spelling per deal\norders$deal <- trimws(tolower(orders$deal))\n# Summarise: the mean order total with each deal\naggregate(order_total ~ deal, data = orders, FUN = mean)",
         hints: [
@@ -629,7 +636,7 @@
         id: "till-2", type: "till",
         prompt: [
           "A caveat for the pitch: where are the 15 missing totals? `is.na(orders$order_total)` is `TRUE` for each missing one, and `sum()` counts the `TRUE`s.",
-          "Use `tapply()` to count the missing totals at each stop, and store the counts in `missing_by_stop`."
+          "Use `tapply()` to count the missing totals at each stop, and store the counts in `missing_by_stop`. The last line prints them."
         ],
         files: ["truck_orders.csv"],
         setup: "orders <- read.csv(\"truck_orders.csv\")",
@@ -637,7 +644,8 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "missing_by_stop", fail: "Store the counts in `missing_by_stop`." },
-          { r: "isTRUE(all.equal(as.vector(missing_by_stop), c(0, 3, 1, 2, 9)))", fail: "Not quite: hand `tapply()` the values `is.na(orders$order_total)` and the function `sum`." },
+          { r: "length(missing_by_stop) == 5", fail: "`missing_by_stop` should have one count for each of the 5 stops: group by `orders$stop`." },
+          { r: "isTRUE(all.equal(as.vector(missing_by_stop), c(0, 3, 1, 2, 9)))", fail: "Not quite: each stop's number should count its missing totals. Hand `tapply()` the values `is.na(orders$order_total)` and the function `sum`." },
           { outputMatches: "^ +0 +3 +1 +2 +9", fail: "Print `missing_by_stop` so the counts show in the console." }
         ],
         solution: "# Caveat: how many order totals are missing at each stop?\nmissing_by_stop <- tapply(is.na(orders$order_total), orders$stop, sum)\nmissing_by_stop",

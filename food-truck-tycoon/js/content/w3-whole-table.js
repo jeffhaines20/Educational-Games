@@ -88,7 +88,7 @@
           { exists: "stops", fail: "Store the file in `stops`." },
           { r: "identical(dim(stops), c(5L, 4L))", fail: "`stops` should have 5 rows and 4 columns. Read `truck_stops.csv`, with the file name in quotes." },
           { uses: ["str"], fail: "Look at `stops` with `str()` on the next line." },
-          { outputMatches: "5 obs\\. of +4 variables", fail: "Print `str(stops)`, so its shape and columns show in the console." }
+          { outputMatches: "5 obs\\. of +4 variables", fail: "Hand `str()` the whole table, `stops`, with no quotes around it, so its shape and columns show in the console." }
         ],
         solution: "# Rosa's list of stops\nstops <- read.csv(\"truck_stops.csv\")\n# Look at it straight away\nstr(stops)",
         hints: [
@@ -167,17 +167,17 @@
         id: "till-2", type: "till",
         prompt: [
           "The file is written stop by stop, so the market's orders start at row 61.",
-          "Pick rows 61 to 63, with only the columns `stop`, `item` and `order_total`. Store them in `market_start`."
+          "Pick rows 61 to 63, with only the columns `stop`, `item` and `order_total`. Store them in `market_start`. The last line prints them."
         ],
         files: ["truck_orders.csv"],
         starter: "orders <- read.csv(\"truck_orders.csv\")\n# Rows 61 to 63; columns stop, item and order_total\nmarket_start <- orders[___, ___]\nmarket_start",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "market_start", fail: "Store the rows in `market_start`." },
-          { r: "identical(names(market_start), c(\"stop\", \"item\", \"order_total\"))", fail: "Keep just the columns `stop`, `item` and `order_total`, in that order." },
+          { r: "is.data.frame(market_start) && ncol(market_start) == 3 && setequal(names(market_start), c(\"stop\", \"item\", \"order_total\"))", fail: "Keep just the columns `stop`, `item` and `order_total`." },
           { r: "nrow(market_start) == 3", fail: "You should get exactly 3 rows: 61, 62 and 63." },
           { r: "isTRUE(all.equal(market_start$order_total, c(NA, 12.09, 8.13)))", fail: "Those aren't rows 61 to 63. The rows go before the comma." },
-          { outputMatches: "^61 +market", fail: "Print `market_start`, so it shows in the console." }
+          { outputMatches: "^61 ", fail: "Print `market_start`, so it shows in the console." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# Rows 61 to 63; columns stop, item and order_total\nmarket_start <- orders[61:63, c(\"stop\", \"item\", \"order_total\")]\nmarket_start",
         hints: [
@@ -264,14 +264,15 @@
         id: "till-1", type: "till",
         prompt: [
           "Rosa wants her stops listed from the cheapest pitch to the dearest.",
-          "Sort `stops` by `pitch_fee`, with `order()` in the row slot, and store the sorted table as `by_fee`."
+          "Sort `stops` by `pitch_fee`, with `order()` in the row slot, and store the sorted table as `by_fee`. The last line prints it."
         ],
         files: ["truck_stops.csv"],
         starter: "stops <- read.csv(\"truck_stops.csv\")\n# Cheapest pitch first\nby_fee <- stops[___, ]\nby_fee",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "by_fee", fail: "Store the sorted table as `by_fee`." },
-          { r: "identical(by_fee$stop, c(\"campus\", \"park\", \"office\", \"market\", \"station\"))", fail: "The stops should run from the lowest `pitch_fee` to the highest: campus first, station last." },
+          { r: "is.data.frame(by_fee)", fail: "`by_fee` should be the whole table, sorted, not just the row positions: put `order()` in the row slot of `stops[ , ]`." },
+          { r: "identical(as.character(by_fee$stop), c(\"campus\", \"park\", \"office\", \"market\", \"station\"))", fail: "The stops should run from the lowest `pitch_fee` to the highest: campus first, station last." },
           { r: "ncol(by_fee) == 4", fail: "Keep every column: leave the column slot empty." },
           { uses: ["order"], fail: "Use `order()` to get the row positions." },
           { outputMatches: "^2 +campus", fail: "Print `by_fee`, so the sorted table shows." }
@@ -352,6 +353,7 @@
           { exists: "with_stops", fail: "Store the joined table as `with_stops`." },
           { r: "all(c(\"pitch_fee\", \"foot_traffic\") %in% names(with_stops))", fail: "`with_stops` should have the stops' columns too: `pitch_fee` and `foot_traffic`." },
           { r: "nrow(with_stops) == 300", fail: "Every order should still be there: 300 rows." },
+          { r: "all(with_stops$pitch_fee == c(market = 35, campus = 20, office = 30, park = 25, station = 40)[as.character(with_stops$stop)])", fail: "Each order should get its own stop's details. `merge()` matches the rows by their shared `stop` column; setting the tables side by side doesn't." },
           { output: "[1] 300", fail: "Keep the two `nrow()` lines, so you can compare the counts." }
         ],
         solution: "stops <- read.csv(\"truck_stops.csv\")\n# Add each stop's details to its orders\nwith_stops <- merge(orders, stops, by = \"stop\")\nnrow(orders)\nnrow(with_stops)",
@@ -442,7 +444,7 @@
         id: "till-1", type: "till",
         prompt: [
           "Ms Okoye's question: which stop pays best? `orders` is already in your session, cleaned by `clean_orders()`.",
-          "Use `aggregate()` to work out the average `order_total` at each stop, and store it as `stop_means`."
+          "Use `aggregate()` to work out the average `order_total` at each stop, and store it as `stop_means`. The last line prints it."
         ],
         setup: CLEAN_SETUP,
         files: ["truck_orders.csv"],
@@ -451,8 +453,9 @@
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "stop_means", fail: "Store the averages as `stop_means`." },
           { uses: ["aggregate"], fail: "Use `aggregate()` for this one." },
-          { r: "nrow(stop_means) == 5", fail: "You should get one row per stop: 5 rows. Put the groups, `stop`, on the right of `~`." },
-          { r: "isTRUE(all.equal(stop_means$order_total[stop_means$stop == \"office\"], 12.56237, tolerance = 1e-6))", fail: "Not quite: average `order_total`, using `FUN = mean`." },
+          { r: "is.data.frame(stop_means) && nrow(stop_means) == 5", fail: "You should get one row per stop: 5 rows. Put the groups, `stop`, on the right of `~`." },
+          { r: "!anyNA(stop_means[[ncol(stop_means)]])", fail: "Some averages are `NA`, because some totals are missing. Add `na.rm = TRUE`, or use the formula `order_total ~ stop`, which leaves them out." },
+          { r: "isTRUE(all.equal(stop_means[[ncol(stop_means)]][stop_means[[1]] == \"office\"], 12.56237, tolerance = 1e-6))", fail: "Not quite: average `order_total`, using `FUN = mean`." },
           { outputMatches: "office +12\\.56", fail: "Print `stop_means`, so the averages show." }
         ],
         solution: "# Average order total at each stop\nstop_means <- aggregate(order_total ~ stop, data = orders, FUN = mean)\nstop_means",
@@ -462,7 +465,8 @@
         ],
         explain: [
           "The office pays best, at about 12.56 dollars an order; campus pays least, at about 10.27.",
-          "`aggregate()` dropped the 15 orders with no total before averaging, so each mean uses only the orders that have one. Say so when you report it."
+          "`aggregate()` dropped the 15 orders with no total before averaging, so each mean uses only the orders that have one. Say so when you report it.",
+          { tip: "`orders$order_total ~ orders$stop` gives the same averages, but `order_total ~ stop` with `data = orders` is easier to read, and it names the result's columns `stop` and `order_total`." }
         ]
       },
       {
@@ -513,7 +517,7 @@
         id: "till-2", type: "till",
         prompt: [
           "Which stop has the happiest customers? `rating_counts` counts each rating at each stop.",
-          "Turn the counts into shares *within each stop*, so that every row adds up to 1. Store them as `rating_shares`."
+          "Turn the counts into shares *within each stop*, so that every row adds up to 1. Store them as `rating_shares`. The last line prints them, rounded."
         ],
         setup: CLEAN_SETUP,
         files: ["truck_orders.csv"],
@@ -521,8 +525,8 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "rating_shares", fail: "Store the shares as `rating_shares`." },
-          { uses: ["prop.table"], fail: "Use `prop.table()` for this one." },
           { r: "isTRUE(all.equal(as.vector(apply(rating_shares, 1, sum)), rep(1, 5)))", fail: "Each stop's row should add up to 1. Which `margin` means rows?" },
+          { r: "isTRUE(all.equal(as.vector(rating_shares), local({ o <- read.csv(\"truck_orders.csv\"); o$rating[o$rating == -1] <- NA; as.vector(prop.table(table(o$stop, o$rating), 1)) })))", fail: "Not quite: each share should be a count divided by its own stop's total." },
           { outputMatches: "^ *market +0\\.10 +0\\.14 +0\\.37 +0\\.39", fail: "Keep the last line, so the rounded shares print." }
         ],
         solution: "rating_counts <- table(orders$stop, orders$rating)\n# Shares within each stop: every row adds up to 1\nrating_shares <- prop.table(rating_counts, margin = 1)\nround(rating_shares, 2)",
@@ -609,17 +613,18 @@
         id: "till-1", type: "till",
         prompt: [
           "Build the long table behind Rosa's planner: her total takings for each stop in each week.",
-          "First turn `week_text` into a number, then use `aggregate()` with two groups and `FUN = sum`. Store the result as `weekly`."
+          "First turn `week_text` into a number, then use `aggregate()` with two groups and `FUN = sum`. Store the result as `weekly`. The last two lines show its shape and first rows."
         ],
         files: ["truck_orders.csv"],
         starter: "orders <- read.csv(\"truck_orders.csv\")\n# 1. The week as a number: \"W03\" becomes 3\norders$week <- ___\n# 2. Total takings for each stop in each week\nweekly <- ___\ndim(weekly)\nhead(weekly, 3)",
         checks: [
+          { r: "!exists(\"orders\") || is.null(orders$week) || !anyNA(orders$week)", fail: "Some weeks became `NA`: take the `W` off with `sub()` first, then turn the text into a number." },
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { r: "is.numeric(orders$week) & all(orders$week %in% 1:4)", fail: "`orders$week` should hold the numbers 1 to 4, not text such as \"W03\" or \"03\"." },
           { exists: "weekly", fail: "Store the summary as `weekly`." },
-          { r: "identical(names(weekly), c(\"stop\", \"week\", \"order_total\"))", fail: "`weekly` should have the columns `stop`, `week` and `order_total`: put `stop + week` on the right of `~`." },
-          { r: "nrow(weekly) == 20", fail: "You should get one row per stop per week: 20 rows." },
-          { r: "isTRUE(all.equal(sum(weekly$order_total), 3321.25))", fail: "Each row should hold that week's total takings: use `FUN = sum`." },
+          { r: "is.data.frame(weekly) && nrow(weekly) == 20", fail: "You should get one row per stop per week, 20 rows: put both groups, `stop` and `week`, on the right of `~`." },
+          { r: "!anyNA(weekly[[ncol(weekly)]])", fail: "Some totals are `NA`, because some order totals are missing. Add `na.rm = TRUE`, or use the formula `order_total ~ stop + week`, which leaves them out." },
+          { r: "isTRUE(all.equal(sum(weekly[[ncol(weekly)]]), 3321.25))", fail: "Each row should hold that week's total takings: use `FUN = sum`." },
           { output: "[1] 20  3", fail: "Keep the `dim(weekly)` line, so you can see the shape." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# 1. The week as a number: \"W03\" becomes 3\norders$week <- as.integer(sub(\"W\", \"\", orders$week_text))\n# 2. Total takings for each stop in each week\nweekly <- aggregate(order_total ~ stop + week, data = orders, FUN = sum)\ndim(weekly)\nhead(weekly, 3)",
@@ -654,7 +659,7 @@
         id: "till-2", type: "till",
         prompt: [
           "Now fill in Rosa's planner: one row per stop, one column per week. `weekly` is already in your session.",
-          "Use `xtabs()` with the takings on the left of `~`, and store the grid as `planner`."
+          "Use `xtabs()` with the takings on the left of `~`, and store the grid as `planner`. The last line prints it."
         ],
         setup: WEEKLY_SETUP,
         files: ["truck_orders.csv"],

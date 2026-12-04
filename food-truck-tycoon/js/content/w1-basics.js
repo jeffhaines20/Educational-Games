@@ -64,8 +64,9 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "takings", fail: "Store the answer in `takings`." },
-          { r: "isTRUE(all.equal(takings, 25))", fail: "Not quite: add up the three amounts, 8.5, 9 and 7.5." },
-          { output: "[1] 25", fail: "Keep the last line, `takings`, so the answer prints." }
+          { r: "is.numeric(takings)", fail: "`takings` should be a number: type the amounts without quotes, so R adds them up." },
+          { r: "isTRUE(all.equal(as.vector(takings), 25))", fail: "Not quite: add up the three amounts, 8.5, 9 and 7.5." },
+          { outputMatches: "^(\\[1\\] )?25\\s*$", fail: "Keep the last line, `takings`, so the answer prints." }
         ],
         solution: "# Takings from the first three customers\ntakings <- 8.5 + 9 + 7.5\ntakings",
         hints: [
@@ -79,13 +80,13 @@
       },
       {
         id: "q3", type: "truefalse",
-        statement: "The second line prints `[1] 25`: R doesn't mind whether a name has capital letters.",
+        statement: "R stops at the second line with `object 'Takings' not found`, because R is case-sensitive.",
         code: "takings <- 25\nTakings",
         breaks: { line: 2, fix: "takings" },
-        answer: false,
-        why: "R is case-sensitive: `Takings` and `takings` are different names, and only `takings` holds a value. R stops with `object 'Takings' not found`.",
-        hints: ["Compare the two names letter by letter, capitals included."],
-        explain: "`object '...' not found` means nothing is stored under that exact name. Check the spelling and the capitals: to R, `takings`, `Takings` and `totl` are three different names."
+        answer: true,
+        why: "To R, `Takings` and `takings` are different names, and only `takings` holds a value. So the second line stops with `Error: object 'Takings' not found`.",
+        hints: ["Compare the two names letter by letter, capitals included. Was anything stored under the second one?"],
+        explain: "`object '...' not found` means nothing is stored under that exact name. Check the spelling and the capitals: to R, `takings`, `Takings` and `totl` are three different names. Copy the name exactly, and the second line prints `[1] 25`."
       },
       {
         id: "q4", type: "choice", kind: "concept",
@@ -199,8 +200,8 @@
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "prices", fail: "Store the four prices in `prices`." },
           { r: "is.numeric(prices)", fail: "Type the prices as numbers, without quotes." },
-          { r: "isTRUE(all.equal(prices, c(8.5, 9, 7.5, 9.5)))", fail: "`prices` should hold 8.5, 9, 7.5 and 9.5, in that order." },
-          { output: "[1] 8.625", fail: "Keep the `mean(prices)` line, so the average prints." }
+          { r: "isTRUE(all.equal(unname(prices), c(8.5, 9, 7.5, 9.5)))", fail: "`prices` should hold 8.5, 9, 7.5 and 9.5, in that order." },
+          { outputMatches: "^(\\[1\\] )?8\\.625\\s*$", fail: "Keep the `mean(prices)` line, so the average prints." }
         ],
         solution: "# Taco, noodles, falafel, burger\nprices <- c(8.5, 9, 7.5, 9.5)\nmean(prices)",
         hints: [
@@ -284,15 +285,15 @@
         id: "till-2", type: "till",
         prompt: [
           "The menu board shows every price with two decimal places: 9.00, not 9.",
-          "`sprintf(\"%.2f\", 9)` gives the text `\"9.00\"`: the pattern `%.2f` means *a number with 2 decimal places*. Use it on all of `prices` at once, and store the result in `board_prices`."
+          "`sprintf(\"%.2f\", 9)` gives the text `\"9.00\"`: the pattern `%.2f` means *a number with 2 decimal places*. Use it on all of `prices` at once, and store the result in `board_prices`. The last line prints it."
         ],
         setup: "prices <- c(8.5, 9, 7.5, 9.5)",
         starter: "# Every price with two decimal places\nboard_prices <- ___\nboard_prices",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "board_prices", fail: "Store the result in `board_prices`." },
-          { r: "identical(board_prices, c(\"8.50\", \"9.00\", \"7.50\", \"9.50\"))", fail: "Each price should become text with two decimal places, like `\"9.00\"`. Use `sprintf()` on `prices`." },
-          { output: "[1] \"8.50\" \"9.00\" \"7.50\" \"9.50\"", fail: "Keep the last line, so the menu prints." }
+          { r: "identical(unname(board_prices), c(\"8.50\", \"9.00\", \"7.50\", \"9.50\"))", fail: "Each price should become text with two decimal places, like `\"9.00\"`. Use `sprintf()` on `prices`." },
+          { outputMatches: "^(\\[1\\] )?\"?8\\.50\"? +\"?9\\.00\"? +\"?7\\.50\"? +\"?9\\.50\"?\\s*$", fail: "Keep the last line, so the menu prints." }
         ],
         solution: "# Every price with two decimal places\nboard_prices <- sprintf(\"%.2f\", prices)\nboard_prices",
         hints: [
@@ -382,15 +383,18 @@
         id: "till-1", type: "till",
         prompt: [
           "The chalkboard by the hatch will name the week's best seller.",
-          "`item_sales` holds how many of each item you sold. Use `which.max()` to find the best seller, and store the answer in `best_seller`."
+          "`item_sales` holds how many of each item you sold. Use `which.max()` to find the best seller, and store the answer in `best_seller`. The last line prints it."
         ],
         setup: "item_sales <- c(burger = 41, falafel = 28, noodles = 35, taco = 52)",
         starter: "# The item that sold the most\nbest_seller <- ___\nbest_seller",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "best_seller", fail: "Store the answer in `best_seller`." },
-          { r: "identical(names(best_seller), \"taco\")", fail: "Not quite: `best_seller` should name the item with the most sales. `max()` gives only the number." },
-          { output: "taco", fail: "Keep the last line, so the best seller's name prints." }
+          { r: "length(best_seller) > 0", fail: "`best_seller` is empty: `which.max()` had no numbers to compare. Hand it `item_sales` itself, with no quotes." },
+          { r: "length(best_seller) == 1", fail: "`best_seller` should be just one item: the one `which.max()` finds in `item_sales`." },
+          { r: "is.character(best_seller) || !is.null(names(best_seller))", fail: "`best_seller` holds just a number, with no item's name. `max()` gives only the biggest sale; `which.max()` brings the name along." },
+          { r: "identical(if (is.character(best_seller)) unname(best_seller) else names(best_seller), \"taco\")", fail: "Not quite: `best_seller` should be the item with the most sales. Look through all of `item_sales`." },
+          { outputMatches: "^(\\[1\\] )?\"?taco\"?\\s*$", fail: "Keep the last line, so the best seller's name prints." }
         ],
         solution: "# The item that sold the most\nbest_seller <- which.max(item_sales)\nbest_seller",
         hints: [
@@ -445,15 +449,16 @@
         id: "till-2", type: "till",
         prompt: [
           "The card reader failed on day 3, so that day's takings are `NA`.",
-          "Work out the average takings of the days that *were* recorded, and store it in `mean_takings`."
+          "Work out the average takings of the days that *were* recorded, and store it in `mean_takings`. The last line prints it."
         ],
         setup: "takings <- c(310, 285, NA, 198, 455, 520)",
         starter: "# Average of the recorded days\nmean_takings <- ___\nmean_takings",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "mean_takings", fail: "Store the average in `mean_takings`." },
-          { r: "isTRUE(all.equal(mean_takings, 353.6))", fail: "Not quite: average the takings, leaving the missing day out." },
-          { output: "[1] 353.6", fail: "Keep the last line, so the average prints." }
+          { r: "length(mean_takings) != 1 || !is.na(mean_takings)", fail: "`mean_takings` is `NA`: the missing day is still in the average. Tell `mean()` to remove it first." },
+          { r: "isTRUE(all.equal(as.vector(mean_takings), 353.6))", fail: "Not quite: average the takings, leaving the missing day out." },
+          { outputMatches: "^(\\[1\\] )?353\\.6\\s*$", fail: "Keep the last line, so the average prints." }
         ],
         solution: "# Average of the recorded days\nmean_takings <- mean(takings, na.rm = TRUE)\nmean_takings",
         hints: [
@@ -549,7 +554,8 @@
           { exists: "add_tax", fail: "Keep the first lines, so the function `add_tax` is created." },
           { r: "isTRUE(all.equal(add_tax(8.5), 9.35))", fail: "Not quite: `add_tax(8.5)` should give 9.35, the price times `(1 + rate)`." },
           { r: "isTRUE(all.equal(add_tax(10, rate = 0.2), 12))", fail: "Use `rate` in the body, so that a different rate gives a different price." },
-          { output: "[1] 9.35", fail: "Keep the last line, `add_tax(8.5)`, so the tag prints." }
+          { r: "withVisible(add_tax(8.5))$visible", fail: "`add_tax(8.5)` gives back its answer hidden, so nothing prints: the body's last line stores it with `<-`. Make the last line the answer itself." },
+          { outputMatches: "^(\\[1\\] )?9\\.35\\s*$", fail: "Keep the last line, `add_tax(8.5)`, so the tag prints." }
         ],
         solution: "# Price with sales tax added\nadd_tax <- function(price, rate = 0.1) {\n  price * (1 + rate)\n}\nadd_tax(8.5)",
         hints: [
@@ -611,22 +617,22 @@
       },
       {
         id: "q5", type: "truefalse",
-        statement: "The last line prints `[1] 10.45`, the value `with_tax` held inside the function.",
+        statement: "R stops at the last line with `object 'with_tax' not found`, because `with_tax` exists only inside the function.",
         code: "# Price with sales tax added, to the cent\nadd_tax <- function(price, rate = 0.1) {\n  with_tax <- price * (1 + rate)\n  round(with_tax, 2)\n}\nburger_tag <- add_tax(9.5)\nwith_tax",
         breaks: { line: 7, fix: "burger_tag" },
-        answer: false,
-        why: "`with_tax` exists only inside the function, while it runs. Outside, R stops with `object 'with_tax' not found`. The answer was stored in `burger_tag`.",
-        hints: ["Where was `with_tax` created: inside the curly brackets, or outside them?"],
+        answer: true,
+        why: "`with_tax` is made inside the function and disappears when the function finishes, so out here R stops with `object 'with_tax' not found`. The answer itself came back out: it's stored in `burger_tag`.",
+        hints: ["Where was `with_tax` created: inside the curly brackets, or outside them? Which name does the last line ask for?"],
         explain: [
           "Names created inside a function are private to it: they disappear when the function finishes. Only the answer, the last line, comes back out.",
-          "To keep the answer, store it when you call the function, `burger_tag <- add_tax(9.5)`, then print `burger_tag`."
+          "To keep the answer, store it when you call the function, `burger_tag <- add_tax(9.5)`, then print `burger_tag`: it shows `[1] 10.45`."
         ]
       },
       {
         id: "till-2", type: "till",
         prompt: [
           "Now make a tax-in price tag for every item on the menu.",
-          "Hand your `add_tax()` function to `sapply()`, so that it runs on every price in `menu`. Store the result in `price_tags`."
+          "Hand your `add_tax()` function to `sapply()`, so that it runs on every price in `menu`. Store the result in `price_tags`. The last line prints the tags."
         ],
         setup: "# Price with sales tax added\nadd_tax <- function(price, rate = 0.1) {\n  price * (1 + rate)\n}\nmenu <- c(taco = 8.5, noodles = 9, falafel = 7.5, burger = 9.5)",
         starter: "# A tax-in price for every item\nprice_tags <- ___\nprice_tags",
@@ -635,7 +641,7 @@
           { exists: "price_tags", fail: "Store the result in `price_tags`." },
           { r: "isTRUE(all.equal(price_tags, c(taco = 9.35, noodles = 9.9, falafel = 8.25, burger = 10.45)))", fail: "Not quite: every price in `menu` should have the tax added, with its item's name." },
           { uses: ["sapply"], fail: "Use `sapply()` for this one." },
-          { outputMatches: "^ +taco +noodles +falafel +burger", fail: "Keep the last line, so the tags print." }
+          { outputMatches: "^ +taco +noodles +falafel +burger", fail: "Keep the last line, `price_tags`, so the tags print with their items' names." }
         ],
         solution: "# A tax-in price for every item\nprice_tags <- sapply(menu, add_tax)\nprice_tags",
         hints: [

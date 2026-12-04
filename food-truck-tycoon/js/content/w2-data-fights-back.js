@@ -73,16 +73,16 @@
         id: "till-1", type: "till",
         prompt: [
           "The printer marks each ticket for the kitchen: `\"big\"` if its total is over 12 dollars, `\"small\"` if not.",
-          "`if` makes only one decision, but `ifelse()` makes one for every value. Store the labels in `sizes`."
+          "`if` makes only one decision, but `ifelse()` makes one for every value. Use `ifelse()` to store the labels in `sizes`. The last line prints them."
         ],
         setup: "order_totals <- c(11.5, 9, 14.25, 8, 13)",
         starter: "# One label per ticket\nsizes <- ___\nsizes",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "sizes", fail: "Store the labels in `sizes`." },
-          { r: "identical(sizes, c(\"small\", \"small\", \"big\", \"small\", \"big\"))", fail: "Not quite: each total over 12 should be `\"big\"`, and the rest `\"small\"`." },
+          { r: "identical(unname(sizes), c(\"small\", \"small\", \"big\", \"small\", \"big\"))", fail: "Not quite: each total over 12 should be `\"big\"`, and the rest `\"small\"`." },
           { uses: ["ifelse"], fail: "Use `ifelse()` for this one." },
-          { output: "[1] \"small\" \"small\" \"big\"   \"small\" \"big\"", fail: "Keep the last line, so the labels print." }
+          { outputMatches: "^(\\[1\\] )?\"?small\"? +\"?small\"? +\"?big\"? +\"?small\"? +\"?big\"?\\s*$", fail: "Keep the last line, so the labels print." }
         ],
         solution: "# One label per ticket\nsizes <- ifelse(order_totals > 12, \"big\", \"small\")\nsizes",
         hints: [
@@ -209,8 +209,9 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { r: "is.factor(orders$spice)", fail: "Make `orders$spice` a factor, with `factor()`." },
+          { r: "!any(is.na(orders$spice))", fail: "Some spice values became `NA`: list all three levels, each spelled exactly as in the file, in lower case." },
+          { r: "identical(as.character(orders$spice), read.csv(\"truck_orders.csv\")$spice)", fail: "Each order should keep its own spice level. Give the heat order with `levels =`; `labels =` renames the levels instead." },
           { r: "identical(levels(orders$spice), c(\"mild\", \"medium\", \"hot\"))", fail: "The levels should be in heat order: `\"mild\"`, `\"medium\"`, `\"hot\"`." },
-          { r: "!any(is.na(orders$spice))", fail: "Some spice values became `NA`: spell each level exactly as in the file, in lower case." },
           { outputMatches: "^ +mild +medium +hot", fail: "Keep the `table()` line, so the counts print." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# Spice levels in heat order\norders$spice <- factor(orders$spice, levels = c(\"mild\", \"medium\", \"hot\"))\ntable(orders$spice)",
@@ -415,9 +416,9 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "complete_count", fail: "Store the count in `complete_count`." },
-          { r: "isTRUE(all.equal(complete_count, 285))", fail: "Not quite: count the `TRUE` values that `complete.cases(orders)` gives back." },
+          { r: "isTRUE(all.equal(as.vector(complete_count), 285))", fail: "Not quite: count the `TRUE` values that `complete.cases(orders)` gives back." },
           { uses: ["complete.cases"], fail: "Use `complete.cases()` for this one." },
-          { output: "[1] 285", fail: "Print `complete_count` so the answer shows in the console." }
+          { outputMatches: "^ *(\\[1\\] )?285\\s*$", fail: "Print `complete_count` so the answer shows in the console." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# Rows with nothing missing\ncomplete_count <- sum(complete.cases(orders))\ncomplete_count",
         hints: [
@@ -456,6 +457,7 @@
         starter: "orders <- read.csv(\"truck_orders.csv\")\n# -1 means \"not rated\"\norders$rating[orders$rating == -1] <- ___\nsummary(orders$rating)",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
+          { r: "is.numeric(orders$rating)", fail: "`orders$rating` has turned into text: write R's missing value, `NA`, without quotes." },
           { r: "sum(is.na(orders$rating)) == 3", fail: "The three `-1` ratings should now be `NA`." },
           { r: "min(orders$rating, na.rm = TRUE) >= 1", fail: "There's still a rating below 1 in `orders$rating`." },
           { outputMatches: "NA's", fail: "Print `summary(orders$rating)` so you can see the `NA's` count." }
@@ -585,9 +587,10 @@
         starter: "# Ask: which deal do customers choose most?\n# Get\norders <- read.csv(\"truck_orders.csv\")\n# Clean: one spelling for each deal\norders$deal <- ___\n# Summarise\ntable(orders$deal)",
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
+          { r: "all(trimws(tolower(orders$deal)) %in% c(\"none\", \"sauce\", \"combo\"))", fail: "Some deals no longer read `none`, `sauce` or `combo`: clean the column itself, `orders$deal`, with no quotes around it." },
           { r: "length(table(orders$deal)) == 3", fail: "There should be exactly three deals left. Remove the spaces and the capitals." },
-          { r: "all(orders$deal %in% c(\"none\", \"sauce\", \"combo\"))", fail: "Some deals still have capitals or spaces: make every spelling lower case, with no spaces." },
-          { outputMatches: "^combo +none +sauce", fail: "Keep the `table()` line, so the counts print." }
+          { r: "all(tolower(orders$deal) %in% c(\"none\", \"sauce\", \"combo\"))", fail: "Some deals still have spaces at the ends: remove them with `trimws()`." },
+          { outputMatches: "^(combo|COMBO) +(none|NONE) +(sauce|SAUCE)", fail: "Keep the `table()` line, so the counts print." }
         ],
         solution: "# Ask: which deal do customers choose most?\n# Get\norders <- read.csv(\"truck_orders.csv\")\n# Clean: one spelling for each deal\norders$deal <- trimws(tolower(orders$deal))\n# Summarise\ntable(orders$deal)",
         hints: [
@@ -623,7 +626,8 @@
         checks: [
           { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
           { exists: "n_dropped", fail: "Store the count in `n_dropped`." },
-          { r: "isTRUE(all.equal(n_dropped, 15))", fail: "Not quite: count the missing values in `orders$order_total`." },
+          { r: "length(n_dropped) != 1 || !is.na(n_dropped)", fail: "`n_dropped` is `NA`: anything worked out from a missing value is missing too, `== NA` included. Mark the missing totals with `is.na()`, then count the `TRUE`s." },
+          { r: "isTRUE(all.equal(as.vector(n_dropped), 15))", fail: "Not quite: count the missing values in `orders$order_total`." },
           { output: "Left out 15 of 300 orders: no total", fail: "Keep the `cat()` line, so the decision is printed." }
         ],
         solution: "orders <- read.csv(\"truck_orders.csv\")\n# Orders with no total are left out of every average\nn_dropped <- sum(is.na(orders$order_total))\ncat(\"Left out\", n_dropped, \"of\", nrow(orders), \"orders: no total\\n\")",
