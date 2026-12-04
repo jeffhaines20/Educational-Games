@@ -47,8 +47,8 @@
 
   /** Truck stickers (id → icon). The first six are the standard choices; the rest unlock in the garage. */
   var STICKERS = {
-    star: "round-star", chili: "chili-pepper", taco: "tacos", noodles: "noodles", burger: "hamburger", sun: "sun",
-    cupcake: "cupcake", coffee: "coffee-cup", pizza: "pizza-slice", crown: "crown", duck: "plastic-duck", rocket: "rocket"
+    star: "round-star", taco: "tacos", noodles: "noodles", burger: "hamburger", coffee: "coffee-cup", sun: "sun",
+    chilli: "chili-pepper", crown: "crown"
   };
 
   /** Icons other modules name directly — kept here so the build includes them. */

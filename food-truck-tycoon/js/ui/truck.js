@@ -11,7 +11,8 @@
  *                                 highlight: "order-rail", title: "…", className })  → <svg>
  *   FTT.UI.truck.normalize(truck)    → { name, paint, body, awning, sticker, lights, mascot }
  *   FTT.UI.truck.describe(truck, features) → a sentence for screen readers
- *   FTT.UI.truck.PAINTS / BODIES / AWNINGS / STICKERS / MASCOTS / GARAGE
+ *   FTT.UI.truck.PAINTS / BODIES / AWNINGS / STICKERS / MASCOTS, garage() (FTT.Progress.GARAGE)
+ *   FTT.UI.truck.ownedAt(stars, ownedIds) / unlockFor(kind, id) / cosmeticName(item)
  *
  * Everything is drawn here (no images); text inside the SVG uses the page's fonts.
  */
@@ -39,11 +40,9 @@
     { id: "bubblegum", name: "Bubblegum", base: "#F27BA9", dark: "#C64E7D", light: "#FFAAC9", ink: "#FFFFFF", inkLine: "#9C3360" },
     { id: "avocado", name: "Avocado", base: "#7DB64A", dark: "#56872C", light: "#A8D877", ink: "#1E330E", inkLine: "#DDF2C6" },
     { id: "cream", name: "Cream", base: "#F1E3C4", dark: "#C9B48A", light: "#FFF7E4", ink: "#5A381C", inkLine: "#FFFFFF" },
-    // Garage paints (unlocked with stars).
-    { id: "sunset", name: "Sunset", base: "#FF8A50", dark: "#D3602F", light: "#FFC07E", ink: "#FFFFFF", inkLine: "#A8441D", gradient: ["#FFB347", "#FF6F61"], garage: true },
-    { id: "midnight", name: "Midnight", base: "#27365A", dark: "#18223D", light: "#41557F", ink: "#FFD36B", inkLine: "#0E1528", garage: true },
-    { id: "chrome", name: "Chrome", base: "#C5CED6", dark: "#8D98A3", light: "#F1F5F8", ink: "#2B3440", inkLine: "#FFFFFF", gradient: ["#F2F6F9", "#AEB9C3"], garage: true },
-    { id: "gold", name: "Gold leaf", base: "#D9A92E", dark: "#A67A16", light: "#F6D56B", ink: "#3A2806", inkLine: "#FFF0B8", gradient: ["#F7D774", "#C9921C"], garage: true }
+    // Garage paints (unlocked with stars: FTT.Progress.GARAGE).
+    { id: "gold", name: "Gold leaf", base: "#D9A92E", dark: "#A67A16", light: "#F6D56B", ink: "#3A2806", inkLine: "#FFF0B8", gradient: ["#F7D774", "#C9921C"], garage: true },
+    { id: "galaxy", name: "Galaxy", base: "#2E2A6B", dark: "#1B1846", light: "#5A54B8", ink: "#FFE27A", inkLine: "#120F33", gradient: ["#463A9A", "#1C1A4E"], specks: true, garage: true }
   ];
 
   var BODY_LIST = [
@@ -54,44 +53,47 @@
 
   var AWNINGS = [
     { id: "stripes", name: "Stripes" },
-    { id: "scallop", name: "Scallops" },
     { id: "dots", name: "Polka dots" },
+    { id: "checks", name: "Checks" },
     { id: "plain", name: "Plain" },
-    { id: "checks", name: "Checks", garage: true },
-    { id: "rainbow", name: "Rainbow", garage: true }
+    { id: "scallop", name: "Scallops", garage: true },
+    { id: "neon", name: "Neon", garage: true }
   ];
 
   var STICKERS = [
-    { id: "star", name: "Star" }, { id: "chili", name: "Chili" }, { id: "taco", name: "Taco" },
-    { id: "noodles", name: "Noodles" }, { id: "burger", name: "Burger" }, { id: "sun", name: "Sun" },
-    { id: "cupcake", name: "Cupcake", garage: true }, { id: "coffee", name: "Coffee", garage: true },
-    { id: "pizza", name: "Pizza", garage: true }, { id: "crown", name: "Crown", garage: true },
-    { id: "duck", name: "Rubber duck", garage: true }, { id: "rocket", name: "Rocket", garage: true }
+    { id: "star", name: "Star" }, { id: "taco", name: "Taco" }, { id: "noodles", name: "Noodles" },
+    { id: "burger", name: "Burger" }, { id: "coffee", name: "Coffee" }, { id: "sun", name: "Sun" },
+    { id: "chilli", name: "Chilli", garage: true }, { id: "crown", name: "Crown", garage: true }
   ];
 
   var MASCOTS = [
     { id: "", name: "No mascot" },
-    { id: "taco", name: "Giant taco" },
-    { id: "chili", name: "Giant chili" },
-    { id: "burger", name: "Giant burger" }
+    { id: "taco", name: "Giant taco", garage: true }
   ];
 
   /**
-   * Garage cosmetics, unlocked every 6 stars (DESIGN §4.5). `gives` lists what each unlock adds:
-   * "paint:x", "awning:x", "sticker:x", "lights", "mascot:x".
+   * Garage cosmetics, one every 6 stars (DESIGN §4.5). FTT.Progress.GARAGE is the authority
+   * (read at call time); this copy is used only if progress.js failed to load.
+   * Each: { id, kind: "paint" | "awning" | "sticker" | "lights" | "mascot", value, label, stars }.
    */
-  var GARAGE = [
-    { id: "lights", stars: 6, name: "String lights", gives: ["lights"] },
-    { id: "paint-sunset", stars: 12, name: "Sunset paint", gives: ["paint:sunset"] },
-    { id: "awning-checks", stars: 18, name: "Checked awning", gives: ["awning:checks"] },
-    { id: "stickers-treats", stars: 24, name: "Treat stickers", gives: ["sticker:cupcake", "sticker:coffee", "sticker:pizza"] },
-    { id: "mascot-taco", stars: 30, name: "A giant taco for the roof", gives: ["mascot:taco"] },
-    { id: "paint-chrome", stars: 36, name: "Chrome and midnight paints", gives: ["paint:chrome", "paint:midnight"] },
-    { id: "awning-rainbow", stars: 42, name: "Rainbow awning and fun stickers", gives: ["awning:rainbow", "sticker:crown", "sticker:duck", "sticker:rocket"] },
-    { id: "mascot-more", stars: 48, name: "Gold leaf paint and more mascots", gives: ["paint:gold", "mascot:chili", "mascot:burger"] }
-  ];
+  var FALLBACK_GARAGE = [
+    { id: "string-lights", kind: "lights", value: "string", label: "String lights" },
+    { id: "paint-gold", kind: "paint", value: "gold", label: "Gold paint" },
+    { id: "awning-scallop", kind: "awning", value: "scallop", label: "Scalloped awning" },
+    { id: "sticker-chilli", kind: "sticker", value: "chilli", label: "Chilli sticker" },
+    { id: "paint-galaxy", kind: "paint", value: "galaxy", label: "Galaxy paint" },
+    { id: "awning-neon", kind: "awning", value: "neon", label: "Neon awning" },
+    { id: "sticker-crown", kind: "sticker", value: "crown", label: "Crown sticker" },
+    { id: "roof-mascot", kind: "mascot", value: "taco", label: "A taco mascot on the roof" }
+  ].map(function (item, i) { item.stars = 6 * (i + 1); return item; });
 
-  var DEFAULT = { name: "The Rolling R", paint: "tomato", body: "classic", awning: "stripes", sticker: "star", lights: false, mascot: "" };
+  function garageList() {
+    var list = FTT.Progress && Array.isArray(FTT.Progress.GARAGE) ? FTT.Progress.GARAGE : null;
+    return list && list.length ? list : FALLBACK_GARAGE;
+  }
+
+
+  var DEFAULT = { name: "The Rolling R", paint: "tomato", body: "classic", awning: "stripes", sticker: "star", lights: "", mascot: "" };
 
   function byId(list, id) {
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -112,7 +114,7 @@
       body: byId(BODY_LIST, t.body) ? t.body : DEFAULT.body,
       awning: byId(AWNINGS, t.awning) ? t.awning : DEFAULT.awning,
       sticker: byId(STICKERS, t.sticker) ? t.sticker : DEFAULT.sticker,
-      lights: t.lights === true,
+      lights: t.lights === true || (typeof t.lights === "string" && /^(string|on|true|yes)$/i.test(t.lights)) ? "string" : "",
       mascot: byId(MASCOTS, t.mascot) ? t.mascot : ""
     };
   }
@@ -146,13 +148,51 @@
   var idCounter = 0;
   function nextId(prefix) { idCounter += 1; return "ftt-" + prefix + "-" + idCounter; }
 
-  /** Approximate width of Fredoka text (for fitting names). */
-  function textWidth(str, size) { return Array.from(String(str)).length * size * 0.56; }
+  /** Approximate width of Fredoka text in ems (for choosing a font size before it can be measured). */
+  function ems(str) {
+    var total = 0;
+    Array.from(String(str)).forEach(function (ch) {
+      if (ch === " ") total += 0.27;
+      else if (/[A-Z]/.test(ch)) total += /[MW]/.test(ch) ? 0.86 : /[IJ]/.test(ch) ? 0.3 : 0.66;
+      else if (/[a-z]/.test(ch)) total += /[mw]/.test(ch) ? 0.8 : /[ijlft]/.test(ch) ? 0.3 : 0.55;
+      else if (/[0-9]/.test(ch)) total += 0.58;
+      else total += 0.36;
+    });
+    return Math.max(total, 0.5);
+  }
+  function textWidth(str, size) { return ems(str) * size; }
 
   /** Font size that fits `str` in `maxW` (between min and max). */
   function fitSize(str, maxW, max, min) {
-    var n = Math.max(1, Array.from(String(str)).length);
-    return Math.max(min, Math.min(max, maxW / (n * 0.56)));
+    return Math.max(min, Math.min(max, maxW / ems(str)));
+  }
+
+  /**
+   * Squeeze any text marked data-max-width that is wider than it may be (measured: the
+   * estimate above can't know every glyph). Runs once the SVG is in the page, and again when
+   * the fonts have loaded.
+   */
+  function fitTexts(root) {
+    if (!root || !root.querySelectorAll) return;
+    Array.prototype.forEach.call(root.querySelectorAll("text[data-max-width]"), function (t) {
+      try {
+        var max = Number(t.getAttribute("data-max-width"));
+        t.removeAttribute("textLength");
+        t.removeAttribute("lengthAdjust");
+        var wNow = t.getComputedTextLength();
+        if (wNow > max) { t.setAttribute("textLength", String(max)); t.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
+      } catch (err) { /* not in the page yet */ }
+    });
+  }
+  function scheduleFit(root) {
+    var runs = 0;
+    function attempt() {
+      runs += 1;
+      if (root.isConnected) fitTexts(root);
+      else if (runs < 20) setTimeout(attempt, 50);
+    }
+    setTimeout(attempt, 0);
+    try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { setTimeout(function () { if (root.isConnected) fitTexts(root); }, 30); }); } catch (err) { /* ignore */ }
   }
 
   // ------------------------------------------------------------------------------------
@@ -338,6 +378,12 @@
     var white = "#FFF9EF";
     var main = p.id === "cream" ? "#E0573F" : p.base;
     var fill = g({ "clip-path": "url(#" + clipId + ")" });
+    if (kind === "neon") {
+      fill.appendChild(rect(x, y, w, hh, { fill: "#221C45" }));
+      for (var nx = x + 8, k = 0; nx < x + w; nx += 26, k++) {
+        fill.appendChild(path("M" + nx + " " + y + " l3 " + hh, { stroke: k % 2 ? "#3DE7FF" : "#FF4FA3", "stroke-width": 5, "stroke-linecap": "round", class: "neon-tube" }));
+      }
+    }
     if (kind === "stripes" || kind === "scallop" || kind === "plain" || kind === "dots") {
       fill.appendChild(rect(x, y, w, hh, { fill: kind === "stripes" ? white : main }));
     }
@@ -352,10 +398,6 @@
       for (var cy = y, r2 = 0; cy < y + hh; cy += 12, r2++) {
         for (var cx = x + (r2 % 2 ? 12 : 0); cx < x + w; cx += 24) fill.appendChild(rect(cx, cy, 12, 12, { fill: main }));
       }
-    } else if (kind === "rainbow") {
-      var bands = ["#E8483A", "#F5973B", "#F6C945", "#62B85A", "#3D8FD9", "#8A5EC0"];
-      var bw = w / bands.length;
-      bands.forEach(function (c, i) { fill.appendChild(path("M" + (x + i * bw) + " " + y + " h" + (bw + 1) + " l2 " + hh + " h" + (-bw - 1) + " Z", { fill: c })); });
     }
     // a soft shading towards the top edge
     fill.appendChild(rect(x, y, w, 7, { fill: "#000000", opacity: 0.12 }));
@@ -372,8 +414,8 @@
       var d = "M" + x + " " + (vy - 1);
       for (var i = 0; i < n; i++) d += " a" + (step / 2) + " " + (step / 2.2) + " 0 0 0 " + step + " 0";
       d += " Z";
-      var valColour = kind === "scallop" ? white : kind === "stripes" ? main : kind === "rainbow" ? "#8A5EC0" : main;
-      parts.push(path(d, { fill: valColour }));
+      var valColour = kind === "scallop" ? white : kind === "neon" ? "#FF4FA3" : main;
+      parts.push(path(d, kind === "neon" ? { fill: "#221C45", stroke: valColour, "stroke-width": 3, class: "neon-tube" } : { fill: valColour }));
       if (kind === "scallop") {
         // a second, inner row of scallops in the main colour
         var d2 = "M" + x + " " + (vy - 8);
@@ -423,6 +465,7 @@
       class: "truck-name", "text-anchor": "middle", "font-family": DISPLAY, "font-weight": 600, "font-size": size.toFixed(1),
       fill: p.ink, stroke: p.inkLine, "stroke-width": 5, "stroke-linejoin": "round", "paint-order": "stroke", "letter-spacing": 0.5
     };
+    attrs["data-max-width"] = maxW;
     if (textWidth(t.name, size) > maxW) { attrs.textLength = maxW; attrs.lengthAdjust = "spacingAndGlyphs"; }
     return text(cx, y, t.name, attrs);
   }
@@ -548,9 +591,9 @@
     },
     "neon-sign": function (t) {
       var label = t.name.toUpperCase();
-      var size = fitSize(label, 250, 30, 14);
-      var attrs = { "text-anchor": "middle", "font-family": DISPLAY, "font-weight": 600, "font-size": size.toFixed(1), "letter-spacing": 1.5 };
-      if (textWidth(label, size) > 250) { attrs.textLength = 250; attrs.lengthAdjust = "spacingAndGlyphs"; }
+      var size = fitSize(label, 256, 30, 13);
+      var attrs = { "text-anchor": "middle", "font-family": DISPLAY, "font-weight": 600, "font-size": size.toFixed(1), "letter-spacing": 1.5, "data-max-width": 256 };
+      if (textWidth(label, size) > 256) { attrs.textLength = 256; attrs.lengthAdjust = "spacingAndGlyphs"; }
       return [
         rect(40, 50, 8, 20, { fill: "#4A525C" }), rect(242, 50, 8, 20, { fill: "#4A525C" }),
         rect(0, 0, 290, 54, { rx: 12, fill: "#1E1B2E" }),
@@ -673,7 +716,7 @@
       ];
     },
     "side-chart": function (t, p) {
-      var ink = p.id === "cream" || p.id === "mustard" || p.id === "mint" || p.id === "avocado" || p.id === "chrome" || p.id === "gold" ? p.dark : "#FFF3D6";
+      var ink = p.id === "cream" || p.id === "mustard" || p.id === "mint" || p.id === "avocado" || p.id === "gold" ? p.dark : "#FFF3D6";
       var bars = [16, 30, 22, 36];
       var out = [path("M6 2 V38 H108", { stroke: ink, "stroke-width": 3, fill: "none", "stroke-linecap": "round" })];
       bars.forEach(function (bh, i) {
@@ -722,27 +765,6 @@
         circle(36, 52, 3.5, { fill: "#2B2118" }), circle(60, 52, 3.5, { fill: "#2B2118" }),
         path("M40 60 Q48 66 56 60", { fill: "none", stroke: "#2B2118", "stroke-width": 2.5, "stroke-linecap": "round" }),
         rect(40, 70, 16, 8, { fill: "#6A737D" })
-      ];
-    },
-    chili: function () {
-      return [
-        path("M20 22 Q60 6 82 30 Q92 44 80 58 Q60 76 30 70 Q60 60 62 44 Q62 28 20 22 Z", { fill: "#E0372B", stroke: "#A3241A", "stroke-width": 3 }),
-        path("M18 24 Q10 14 18 6 Q22 12 28 12", { fill: "#4E9A3A", stroke: "#2F6E22", "stroke-width": 2 }),
-        path("M44 22 Q60 20 72 32", { fill: "none", stroke: "#FF8A7A", "stroke-width": 4, "stroke-linecap": "round", opacity: 0.8 }),
-        circle(58, 44, 3.5, { fill: "#2B2118" }), circle(72, 44, 3.5, { fill: "#2B2118" }),
-        path("M60 54 Q66 58 72 54", { fill: "none", stroke: "#2B2118", "stroke-width": 2.5, "stroke-linecap": "round" }),
-        rect(42, 70, 16, 8, { fill: "#6A737D" })
-      ];
-    },
-    burger: function () {
-      return [
-        path("M10 36 Q12 6 48 6 Q84 6 86 36 Z", { fill: "#E9A23B", stroke: "#B7741F", "stroke-width": 3 }),
-        circle(34, 18, 2, { fill: "#FFF1C9" }), circle(48, 14, 2, { fill: "#FFF1C9" }), circle(62, 20, 2, { fill: "#FFF1C9" }),
-        path("M8 38 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0", { fill: "none", stroke: "#5DBB46", "stroke-width": 6, "stroke-linecap": "round" }),
-        rect(10, 44, 76, 12, { rx: 6, fill: "#7A3E1D" }),
-        rect(12, 42, 72, 5, { fill: "#F6C945" }),
-        path("M10 58 H86 Q84 72 48 72 Q12 72 10 58 Z", { fill: "#E9A23B", stroke: "#B7741F", "stroke-width": 3 }),
-        rect(40, 72, 16, 6, { fill: "#6A737D" })
       ];
     }
   };
@@ -827,29 +849,49 @@
     var fill = paintFill(defs, p);
     var clip = nextId("shell");
     defs.appendChild(el("clipPath", { id: clip }, [path(body.shell)]));
+    var shade = nextId("shade");
+    defs.appendChild(el("linearGradient", { id: shade, x1: 0, y1: 0, x2: 0, y2: 1 }, [
+      el("stop", { offset: "0", "stop-color": "#000000", "stop-opacity": 0 }),
+      el("stop", { offset: "1", "stop-color": "#000000", "stop-opacity": 0.12 })
+    ]));
     var parts = [
       path(body.shell, { fill: fill }),
       g({ "clip-path": "url(#" + clip + ")" }, [
         // the skirt and a chrome trim line
         rect(0, body.skirtTop, W, 40, { fill: p.dark }),
         rect(0, body.skirtTop - 5, W, 5, { fill: "#E6ECF1", opacity: 0.85 }),
-        // a soft top highlight
-        rect(0, body.roofY, W, 10, { fill: "#FFFFFF", opacity: 0.18 })
+        // a soft top highlight and a shade towards the bottom
+        rect(0, body.roofY, W, 10, { fill: "#FFFFFF", opacity: 0.18 }),
+        rect(0, 300, W, body.skirtTop - 305, { fill: "url(#" + shade + ")" })
       ]),
       path(body.shell, { fill: "none", stroke: p.dark, "stroke-width": 3, "stroke-linejoin": "round", opacity: 0.7 })
     ];
+    if (p.specks) parts.splice(2, 0, g({ "clip-path": "url(#" + clip + ")", class: "paint-specks" }, specks()));
     parts = parts.concat(body.details(p));
     if (opts.simple) return g({ class: "truck-body" }, parts);
     return g({ class: "truck-body" }, parts);
+  }
+
+  /** Tiny stars for the galaxy paint (a fixed pattern, so every render matches). */
+  function specks() {
+    var out = [];
+    var seed = 7;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (var i = 0; i < 70; i++) {
+      var x = 20 + rnd() * 940, y = 70 + rnd() * 330, r = 0.8 + rnd() * 1.8;
+      out.push(circle(x.toFixed(1), y.toFixed(1), r.toFixed(2), { fill: i % 7 === 0 ? "#FFE27A" : "#FFFFFF", opacity: (0.45 + rnd() * 0.5).toFixed(2) }));
+    }
+    return out;
   }
 
   function drawWheels(body) {
     var out = [];
     body.wheels.forEach(function (w) {
       if (body.fender) {
+        var fr = w.r + 10;
+        out.push(path("M" + (w.x - fr) + " 421 A" + fr + " " + fr + " 0 0 1 " + (w.x + fr) + " 421 Z", { fill: "#2A2421" }));
         out.push(wheel(w));
-        out.push(path("M" + (w.x - 46) + " 424 A46 40 0 0 1 " + (w.x + 46) + " 424 Z", { fill: "#2A2421" }));
-        out.push(path("M" + (w.x - 50) + " 426 A50 46 0 0 1 " + (w.x + 50) + " 426", { fill: "none", stroke: "#A2ABB5", "stroke-width": 5 }));
+        out.push(path("M" + (w.x - fr - 4) + " 421 A" + (fr + 4) + " " + (fr + 4) + " 0 0 1 " + (w.x + fr + 4) + " 421", { fill: "none", stroke: "#DCE3E9", "stroke-width": 6, "stroke-linecap": "round" }));
       } else {
         out.push(arch(w));
         out.push(wheel(w));
@@ -870,9 +912,13 @@
       servingWindow(defs, p),
       counter(p),
       nameText({ name: t.name + " 2" }, p, WINDOW.x + WINDOW.w / 2, body.nameY, 300),
-      drawWheels(body),
-      rect(0, 0, W, H, { fill: "#FFE9C7", opacity: 0.28 })
+      drawWheels(body)
     ]);
+    var haze = nextId("haze");
+    defs.appendChild(el("filter", { id: haze, "color-interpolation-filters": "sRGB" }, [
+      el("feColorMatrix", { type: "matrix", values: "0.72 0 0 0 0.27  0 0.72 0 0 0.25  0 0 0.72 0 0.21  0 0 0 1 0" })
+    ]));
+    inner.setAttribute("filter", "url(#" + haze + ")");
     return inner;
   }
 
@@ -984,6 +1030,7 @@
         world.appendChild(g({ class: "truck-sparkles", "aria-hidden": "true" }, sp));
       }
     }
+    scheduleFit(root);
     return root;
   }
 
@@ -1006,30 +1053,41 @@
     return text;
   }
 
-  /** What the garage has unlocked at `stars` stars: { paint: {id:1}, awning: {}, sticker: {}, lights, mascot: {} }. */
+  /**
+   * What the player may choose: { paint: {id: true}, awning, sticker, mascot, lights: bool,
+   * items: [garage ids owned] }. ownedIds (FTT.Progress.garage(profile).owned) wins when given;
+   * otherwise every garage item at or below `stars` counts as owned.
+   */
   function ownedAt(stars, ownedIds) {
     var out = { paint: {}, awning: {}, sticker: {}, mascot: { "": true }, lights: false, items: [] };
     PAINTS.forEach(function (x) { if (!x.garage) out.paint[x.id] = true; });
     AWNINGS.forEach(function (x) { if (!x.garage) out.awning[x.id] = true; });
     STICKERS.forEach(function (x) { if (!x.garage) out.sticker[x.id] = true; });
-    GARAGE.forEach(function (item) {
-      var owned = ownedIds ? ownedIds.indexOf(item.id) >= 0 : stars >= item.stars;
+    garageList().forEach(function (item) {
+      var owned = Array.isArray(ownedIds) ? ownedIds.indexOf(item.id) >= 0 : (Number(stars) || 0) >= item.stars;
       if (!owned) return;
       out.items.push(item.id);
-      item.gives.forEach(function (gv) {
-        if (gv === "lights") { out.lights = true; return; }
-        var bits = gv.split(":");
-        if (out[bits[0]]) out[bits[0]][bits[1]] = true;
-      });
+      if (item.kind === "lights") out.lights = true;
+      else if (out[item.kind]) out[item.kind][item.value] = true;
     });
     return out;
   }
 
-  /** The garage item that unlocks a cosmetic ("paint:sunset"), or null if it's standard. */
+  /** The garage item that unlocks a cosmetic (kind "paint", id "gold"), or null if it's standard. */
   function unlockFor(kind, id) {
-    var key = kind === "lights" ? "lights" : kind + ":" + id;
-    for (var i = 0; i < GARAGE.length; i++) if (GARAGE[i].gives.indexOf(key) >= 0) return GARAGE[i];
+    var list = garageList();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].kind === kind && (kind === "lights" || list[i].value === id)) return list[i];
+    }
     return null;
+  }
+
+  /** A short name for a garage item's cosmetic ("Gold leaf paint"). */
+  function cosmeticName(item) {
+    if (!item) return "";
+    var list = item.kind === "paint" ? PAINTS : item.kind === "awning" ? AWNINGS : item.kind === "sticker" ? STICKERS : item.kind === "mascot" ? MASCOTS : null;
+    var found = list ? byId(list, item.value) : null;
+    return item.label || (found ? found.name : item.id);
   }
 
   UI.truck = {
@@ -1037,6 +1095,7 @@
     describe: describe,
     normalize: normalize,
     cleanName: cleanTruckName,
+    fitTexts: fitTexts,
     ownedAt: ownedAt,
     unlockFor: unlockFor,
     PAINTS: PAINTS,
@@ -1044,7 +1103,8 @@
     AWNINGS: AWNINGS,
     STICKERS: STICKERS,
     MASCOTS: MASCOTS,
-    GARAGE: GARAGE,
+    garage: garageList,
+    cosmeticName: cosmeticName,
     DEFAULT: DEFAULT,
     paint: function (id) { return byId(PAINTS, id); }
   };

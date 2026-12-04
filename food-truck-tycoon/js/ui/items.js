@@ -1,0 +1,1115 @@
+/*
+ * Food Truck Tycoon — the items of a shift (FTT.UI.items). DESIGN §4.4, §6.3–6.5.
+ *
+ *   var view = FTT.UI.items.create(item, ctx)
+ *     ctx: { shiftId, seed, state (saved, or null), onUpdate(state, info), onSolved(outcome) }
+ *     view: { el, state(), solved(), focus(), destroy() }
+ *     outcome: { takings, strikes, hints, clean, rstudio }
+ *   FTT.UI.items.quiz(item, { seed, picked, onPick(answer) })   a practice-round question (no feedback)
+ *   FTT.UI.items.review(item, answer, { seed })                  that question reviewed afterwards
+ *   FTT.UI.items.isCorrect(item, answer)                         answer: option index | true/false
+ *
+ * Per-item state (kept small; saved inside the shift's `current` after every action):
+ *   { s: strikes, h: hints shown, w: [wrong picks], sm: Show me used, ok: solved, t: takings,
+ *     lf: bug line found, wl: [wrong lines], fc: failed checks, rs: done in RStudio, sty: [rules] }
+ * Strikes: a wrong pick, a hint, Show me, a failed Check (DESIGN §4.4). Runs are free.
+ */
+(function (global) {
+  "use strict";
+  var FTT = (global.FTT = global.FTT || {});
+  var UI = (FTT.UI = FTT.UI || {});
+  var u = UI.util;
+  var h = u.h;
+  var rich = UI.rich;
+  var rc = UI.rconsole;
+
+  var TAKINGS = { choice: 10, truefalse: 10, bug: 20, till: 30 };
+  var LETTERS = ["A", "B", "C", "D", "E", "F"];
+  var TYPE_LABEL = { choice: "Quick question", truefalse: "True or false?", till: "At the till", bug: "What breaks" };
+
+  function takingsFor(type, clean) {
+    var P = FTT.Progress;
+    if (P && typeof P.takingsFor === "function") {
+      var n = u.safe(function () { return P.takingsFor(type, clean); }, null);
+      if (typeof n === "number") return n;
+    }
+    var base = TAKINGS[type] || 0;
+    return clean ? Math.round(base * 1.5) : base;
+  }
+
+  function freshState() {
+    return { s: 0, h: 0, w: [], sm: 0, ok: 0, t: 0 };
+  }
+
+  function loadState(saved) {
+    var st = freshState();
+    if (saved && typeof saved === "object") {
+      Object.keys(saved).forEach(function (k) { st[k] = saved[k]; });
+    }
+    st.s = Math.max(0, Math.floor(Number(st.s) || 0));
+    st.h = Math.max(0, Math.floor(Number(st.h) || 0));
+    if (!Array.isArray(st.w)) st.w = [];
+    return st;
+  }
+
+  function sound(name, arg) { if (UI.sound) UI.sound.play(name, arg); }
+
+  /** A RichText value as a block (strings → paragraphs). */
+  function richBlock(value, cls) { return rich.block(value, cls); }
+
+  function typeTag(item) {
+    var label = TYPE_LABEL[item.type] || "Question";
+    var icon = item.type === "till" ? "run" : item.type === "bug" ? "breaks" : item.type === "truefalse" ? "check" : "idea";
+    return h("p", { class: "item-type item-type-" + item.type }, u.icon(icon), h("span", null, label));
+  }
+
+  // ------------------------------------------------------------------------------------
+  // Shared parts: feedback, Rosa's hints, explanations, What breaks panels
+  // ------------------------------------------------------------------------------------
+
+  function feedbackBox() {
+    var el = h("div", { class: "feedback", role: "status", "aria-live": "polite" });
+    return {
+      el: el,
+      show: function (kind, title, body) {
+        u.clear(el);
+        el.className = "feedback feedback-" + kind;
+        var icon = kind === "ok" ? "correct" : kind === "bad" ? "wrong" : kind === "warn" ? "warn" : "info";
+        el.appendChild(h("div", { class: "feedback-inner" },
+          h("span", { class: "feedback-icon", "aria-hidden": "true" }, u.icon(icon)),
+          h("div", { class: "feedback-text" },
+            title ? h("p", { class: "feedback-title" }, title) : null,
+            body ? (typeof body === "string" || Array.isArray(body) ? richBlock(body) : body) : null)));
+      },
+      clear: function () { u.clear(el); el.className = "feedback"; }
+    };
+  }
+
+  /** Rosa's speech bubble. */
+  function rosaSays(content, cls) {
+    var D = UI.dialogs;
+    return h("div", { class: "rosa-says" + (cls ? " " + cls : "") },
+      D ? D.portrait("rosa", "portrait-sm") : null,
+      h("div", { class: "rosa-bubble" },
+        h("p", { class: "rosa-name" }, "Rosa"),
+        typeof content === "string" || Array.isArray(content) ? richBlock(content) : content));
+  }
+
+  /** "Ask Rosa": reveals hints one at a time (each a strike). */
+  function hintsPanel(item, st, onHint) {
+    var list = Array.isArray(item.hints) ? item.hints.filter(Boolean) : [];
+    if (!u.hintsOn() || !list.length) return { el: null, refresh: function () {}, lock: function () {} };
+    var shown = h("div", { class: "hint-list" });
+    var btn = u.button("Ask Rosa", { kind: "ghost", icon: "hint", class: "btn-hint" });
+    var note = h("span", { class: "hint-note" }, "Each hint counts as a strike.");
+    var row = h("div", { class: "hint-row" }, btn, note);
+    var el = h("div", { class: "hints" }, row, shown);
+    function refresh() {
+      u.clear(shown);
+      for (var i = 0; i < Math.min(st.h, list.length); i++) {
+        shown.appendChild(rosaSays(list[i], "hint-bubble"));
+      }
+      var left = list.length - Math.min(st.h, list.length);
+      btn.hidden = left <= 0 || !!st.ok;
+      note.hidden = btn.hidden;
+      u.setLabel(btn, st.h > 0 ? "Another hint (" + (st.h + 1) + " of " + list.length + ")" : list.length > 1 ? "Ask Rosa (1 of " + list.length + ")" : "Ask Rosa");
+    }
+    btn.addEventListener("click", function () {
+      if (st.ok || st.h >= list.length) return;
+      st.h += 1;
+      st.s += 1;
+      sound("hint");
+      refresh();
+      u.announce("Rosa says: " + rich.plainText(list[st.h - 1]));
+      onHint();
+    });
+    refresh();
+    return { el: el, refresh: refresh, lock: function () { btn.hidden = true; note.hidden = true; } };
+  }
+
+  function explainBox(item, extra) {
+    if (!item.explain && !extra) return null;
+    return h("section", { class: "explain", "aria-label": "Why" },
+      h("h3", { class: "explain-title" }, u.icon("idea"), h("span", null, "Why")),
+      item.explain ? richBlock(item.explain) : null,
+      extra || null);
+  }
+
+  /**
+   * A red-labelled What breaks panel: the code (broken line marked once known) and, when
+   * asked, its R output. opts: { code, setup, files, broken, showOutput, caption, pickable, onPick, wrong }
+   */
+  function breaksPanel(opts) {
+    var codeEl = rc.code(opts.code, {
+      broken: opts.broken, pickable: opts.pickable, onPick: opts.onPick, wrong: opts.wrong,
+      label: opts.pickable ? "Barry's script: pick the line that breaks" : "Code that breaks"
+    });
+    var out = opts.showOutput ? rc.snippet(opts.code, opts.setup, opts.files, { label: "What R printed" }) : null;
+    return h("section", { class: "breaks-panel", "aria-label": "What breaks" },
+      h("header", { class: "breaks-head" },
+        h("span", { class: "breaks-label" }, u.icon("breaks"), h("span", null, "What breaks")),
+        h("span", { class: "breaks-sub" }, opts.caption || "This code has a mistake in it. Read it, don't copy it.")),
+      h("div", { class: "breaks-body" },
+        h("div", { class: "breaks-script" }, h("p", { class: "pane-label" }, "Script"), codeEl),
+        out ? h("div", { class: "breaks-output" }, h("p", { class: "pane-label" }, "Console"), out) : null));
+  }
+
+  /** The fixed version beside the broken one (after answering). */
+  function fixedPair(opts) {
+    var fixed = rc.fixedCode(opts.code, opts.line, opts.fix);
+    var broken = h("div", { class: "pair-side pair-broken" },
+      h("p", { class: "pair-label pair-label-broken" }, u.icon("breaks"), h("span", null, opts.brokenLabel || "As written")),
+      rc.code(opts.code, { broken: opts.line, label: "The code as written" }),
+      opts.brokenOutput === false ? null : rc.snippet(opts.code, opts.setup, opts.files, { label: "Output as written" }));
+    var good = h("div", { class: "pair-side pair-fixed" },
+      h("p", { class: "pair-label pair-label-fixed" }, u.icon("fix"), h("span", null, opts.fixedLabel || "Fixed")),
+      rc.code(fixed, { fixed: opts.line, label: "The fixed code" }),
+      rc.snippet(fixed, opts.setup, opts.files, { label: "Output when fixed" }));
+    return h("section", { class: "fixed-pair", "aria-label": "The code as written and fixed" }, broken, good);
+  }
+
+  /** A code block for a question (plain script; What breaks panel if the code shows a mistake). */
+  function questionCode(item, answered) {
+    if (!item.code) return null;
+    var breaks = item.kind === "message" || (item.breaks && typeof item.breaks === "object");
+    if (!breaks) {
+      return h("div", { class: "question-code" }, h("p", { class: "pane-label" }, "R"), rc.code(item.code));
+    }
+    var line = item.breaks && item.breaks.line;
+    return breaksPanel({
+      code: item.code, setup: item.setup, files: item.files,
+      broken: answered ? line : null,
+      // A message item asks why R stopped, so R's message is part of the question. Anything
+      // else (predict, true/false) would give the answer away, so its output waits.
+      showOutput: item.kind === "message"
+    });
+  }
+
+  /** After answering an item with `breaks`: the fixed version with its output. */
+  function breaksReveal(item) {
+    if (!item.breaks || !item.code) return null;
+    return h("div", { class: "breaks-reveal" },
+      h("p", { class: "reveal-intro" }, "Line " + item.breaks.line + " is the problem. Here it is fixed:"),
+      fixedPair({ code: item.code, setup: item.setup, files: item.files, line: item.breaks.line, fix: item.breaks.fix }));
+  }
+
+  // ------------------------------------------------------------------------------------
+  // Options (choice and true/false)
+  // ------------------------------------------------------------------------------------
+
+  function optionContent(item, opt) {
+    if (item.kind === "predict") return h("pre", { class: "opt-console" }, String(opt.text));
+    return h("span", { class: "opt-text" }, rich.inline(opt.text));
+  }
+
+  function optionOrder(item, seed) {
+    var n = (item.options || []).length;
+    return u.shuffledIndices(n, seed || item.id);
+  }
+
+  /** The options of a choice item, or True / False, as [{ value, content, correct, why }]. */
+  function choicesOf(item, seed) {
+    if (item.type === "truefalse") {
+      return [true, false].map(function (v) {
+        return { value: v, content: h("span", { class: "opt-text" }, v ? "True" : "False"), correct: item.answer === v, why: item.why, plain: v ? "True" : "False" };
+      });
+    }
+    return optionOrder(item, seed).map(function (i) {
+      var opt = item.options[i] || {};
+      return { value: i, content: optionContent(item, opt), correct: !!opt.correct, why: opt.why, plain: String(opt.text) };
+    });
+  }
+
+  function isCorrect(item, answer) {
+    if (!item) return false;
+    if (item.type === "truefalse") return answer === item.answer;
+    var opt = item.options && item.options[answer];
+    return !!(opt && opt.correct);
+  }
+
+  // ------------------------------------------------------------------------------------
+  // choice / truefalse in a shift
+  // ------------------------------------------------------------------------------------
+
+  function createQuestion(item, ctx, st) {
+    var root = h("div", { class: "item item-" + item.type + (item.kind ? " kind-" + item.kind : "") });
+    var fb = feedbackBox();
+    var choices = choicesOf(item, ctx.seed);
+    var codeHolder = h("div", { class: "code-holder" });
+    var after = h("div", { class: "item-after" });
+    var showMeRow = h("div", { class: "showme-row" });
+    var buttons = [];
+
+    root.appendChild(typeTag(item));
+    var promptText = item.type === "truefalse" ? item.statement : item.prompt;
+    root.appendChild(h("div", { class: "item-prompt" }, richBlock(promptText, "prompt-rich")));
+    root.appendChild(codeHolder);
+    if (item.type === "truefalse") root.appendChild(h("p", { class: "tf-ask" }, "True or false?"));
+
+    var group = h("div", {
+      class: "options" + (item.kind === "predict" ? " options-console" : "") + (item.type === "truefalse" ? " options-tf" : ""),
+      role: "group", "aria-label": "Answers"
+    });
+    choices.forEach(function (c, i) {
+      var btn = h("button", { type: "button", class: "option", "data-value": String(c.value), "data-correct": c.correct ? "1" : null },
+        item.type === "truefalse" ? null : h("span", { class: "opt-letter", "aria-hidden": "true" }, LETTERS[i]),
+        h("span", { class: "opt-body" }, c.content),
+        h("span", { class: "opt-mark", "aria-hidden": "true" }),
+        h("span", { class: "sr-only opt-state" }));
+      btn.addEventListener("click", function () { pick(c, btn); });
+      buttons.push({ btn: btn, choice: c });
+      group.appendChild(btn);
+    });
+    root.appendChild(group);
+    root.appendChild(showMeRow);
+    root.appendChild(fb.el);
+    var hints = hintsPanel(item, st, function () { changed("hint"); });
+    if (hints.el) root.appendChild(hints.el);
+    root.appendChild(after);
+
+    function setState(entry, cls, srText) {
+      entry.btn.classList.add(cls);
+      entry.btn.setAttribute("aria-disabled", "true");
+      entry.btn.querySelector(".opt-state").textContent = " (" + srText + ")";
+      u.clear(entry.btn.querySelector(".opt-mark"));
+      entry.btn.querySelector(".opt-mark").appendChild(u.icon(cls === "is-correct" ? "correct" : cls === "is-wrong" ? "wrong" : "next"));
+    }
+
+    function renderCode() {
+      u.clear(codeHolder);
+      var block = questionCode(item, !!st.ok);
+      if (block) codeHolder.appendChild(block);
+    }
+
+    function changed(type) {
+      if (ctx.onUpdate) ctx.onUpdate(st, { type: type });
+    }
+
+    function wrongCount() { return st.w.length; }
+
+    function maybeShowMe() {
+      u.clear(showMeRow);
+      if (st.ok || item.type === "truefalse") return;
+      if (st.sm) { markShowMe(); return; }
+      if (wrongCount() < u.revealAfter()) return;
+      var btn = u.button("Show me", { kind: "ghost", icon: "idea", class: "btn-showme" });
+      btn.addEventListener("click", function () {
+        st.sm = 1;
+        st.s += 1;
+        sound("reveal");
+        markShowMe();
+        changed("showme");
+        u.focusEl(buttons.filter(function (b) { return b.choice.correct; })[0].btn);
+      });
+      showMeRow.appendChild(h("p", { class: "showme-note" }, "Stuck? Show me marks the right answer (it counts as a strike)."));
+      showMeRow.appendChild(btn);
+    }
+
+    function markShowMe() {
+      u.clear(showMeRow);
+      buttons.forEach(function (b) {
+        if (b.choice.correct && !st.ok) {
+          b.btn.classList.add("is-shown");
+          b.btn.querySelector(".opt-state").textContent = " (the right answer)";
+        }
+      });
+      showMeRow.appendChild(h("p", { class: "showme-note" }, "The right answer is marked. Read why, then pick it."));
+    }
+
+    function finish(entry, restoring) {
+      st.ok = 1;
+      if (!restoring) st.t = takingsFor(item.type, st.s === 0);
+      buttons.forEach(function (b) {
+        if (b === entry) setState(b, "is-correct", "correct");
+        else if (st.w.indexOf(b.choice.value) < 0) { b.btn.setAttribute("aria-disabled", "true"); b.btn.classList.add("is-off"); }
+      });
+      fb.show("ok", st.s === 0 ? "Right first time!" : "That's it.", entry.choice.why || null);
+      hints.lock();
+      u.clear(showMeRow);
+      renderCode();
+      u.clear(after);
+      var reveal = breaksReveal(item);
+      if (reveal) after.appendChild(reveal);
+      var ex = explainBox(item);
+      if (ex) after.appendChild(ex);
+      if (!restoring) {
+        sound("correct");
+        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: st.s === 0 });
+        changed("solved");
+      }
+    }
+
+    function pick(c, btn) {
+      if (st.ok) return;
+      var entry = buttons.filter(function (b) { return b.btn === btn; })[0];
+      if (btn.getAttribute("aria-disabled") === "true") return;
+      if (c.correct) { finish(entry, false); return; }
+      st.w.push(c.value);
+      st.s += 1;
+      setState(entry, "is-wrong", "not right");
+      sound("wrong");
+      fb.show("bad", item.type === "truefalse" ? "Not quite." : "Not this one.", c.why || "Have another look.");
+      maybeShowMe();
+      changed("strike");
+    }
+
+    // Restore a saved state.
+    st.w.forEach(function (v) {
+      var entry = buttons.filter(function (b) { return b.choice.value === v; })[0];
+      if (entry) setState(entry, "is-wrong", "not right");
+    });
+    renderCode();
+    if (st.ok) {
+      finish(buttons.filter(function (b) { return b.choice.correct; })[0], true);
+    } else {
+      maybeShowMe();
+      if (st.w.length) {
+        var lastWrong = buttons.filter(function (b) { return b.choice.value === st.w[st.w.length - 1]; })[0];
+        if (lastWrong) fb.show("bad", "Not this one.", lastWrong.choice.why || null);
+      }
+    }
+
+    return {
+      el: root,
+      focus: function () {
+        var first = buttons.filter(function (b) { return b.btn.getAttribute("aria-disabled") !== "true"; })[0];
+        u.focusEl(first ? first.btn : root, { preventScroll: true });
+      },
+      destroy: function () {}
+    };
+  }
+
+  // ------------------------------------------------------------------------------------
+  // bug — What breaks (Barry's script)
+  // ------------------------------------------------------------------------------------
+
+  function createBug(item, ctx, st) {
+    if (!Array.isArray(st.wl)) st.wl = [];
+    var root = h("div", { class: "item item-bug" });
+    var fb = feedbackBox();
+    var panelHolder = h("div", { class: "bug-panel" });
+    var stepHolder = h("div", { class: "bug-step" });
+    var showMeRow = h("div", { class: "showme-row" });
+    var after = h("div", { class: "item-after" });
+    var fixes = (item.fixes || []);
+    var order = u.shuffledIndices(fixes.length, (ctx.seed || item.id) + "/fixes");
+    var D = UI.dialogs;
+
+    root.appendChild(typeTag(item));
+    root.appendChild(h("div", { class: "bug-story" },
+      D ? D.portrait("barry", "portrait-sm") : null,
+      h("div", { class: "barry-bubble" }, h("p", { class: "barry-name" }, "Barry"), richBlock(item.story))));
+    root.appendChild(panelHolder);
+    root.appendChild(stepHolder);
+    root.appendChild(showMeRow);
+    root.appendChild(fb.el);
+    var hints = hintsPanel(item, st, function () { changed("hint"); });
+    if (hints.el) root.appendChild(hints.el);
+    root.appendChild(after);
+
+    function changed(type) { if (ctx.onUpdate) ctx.onUpdate(st, { type: type }); }
+
+    function renderPanel() {
+      u.clear(panelHolder);
+      panelHolder.appendChild(breaksPanel({
+        code: item.code, setup: item.setup, files: item.files,
+        broken: st.lf ? item.broken : null,
+        wrong: st.wl,
+        pickable: !st.lf,
+        onPick: pickLine,
+        showOutput: true,
+        caption: item.loud ? "Barry's script stops with an error." : "Barry's script runs, but something is quietly wrong."
+      }));
+    }
+
+    function stepNote(stepNo, text) {
+      return h("p", { class: "step-label" }, h("span", { class: "step-no" }, "Step " + stepNo + " of 2"), h("span", null, text));
+    }
+
+    function renderStep() {
+      u.clear(stepHolder);
+      u.clear(showMeRow);
+      if (st.ok) return;
+      if (!st.lf) {
+        stepHolder.appendChild(stepNote(1, "Which line is wrong? Pick it in Barry's script."));
+        if (st.sm) showMeRow.appendChild(h("p", { class: "showme-note" }, "Line " + item.broken + " is the one. Pick it in the script."));
+        else offerShowMe(st.wl.length, function () {
+          var btn = panelHolder.querySelector('.code-line-pick[data-line="' + item.broken + '"]');
+          if (btn) { btn.classList.add("is-shown"); u.focusEl(btn); }
+          u.clear(showMeRow);
+          showMeRow.appendChild(h("p", { class: "showme-note" }, "Line " + item.broken + " is the one. Pick it in the script."));
+        });
+        if (st.sm) {
+          var b = panelHolder.querySelector('.code-line-pick[data-line="' + item.broken + '"]');
+          if (b) b.classList.add("is-shown");
+        }
+        return;
+      }
+      stepHolder.appendChild(stepNote(2, "How should line " + item.broken + " read?"));
+      var group = h("div", { class: "options options-code", role: "group", "aria-label": "Fixes for line " + item.broken });
+      order.forEach(function (i, n) {
+        var f = fixes[i] || {};
+        var wrong = st.w.indexOf(i) >= 0;
+        var btn = h("button", { type: "button", class: "option option-code" + (wrong ? " is-wrong" : ""), "data-value": String(i), "data-correct": f.correct ? "1" : null, "aria-disabled": wrong ? "true" : null },
+          h("span", { class: "opt-letter", "aria-hidden": "true" }, LETTERS[n]),
+          h("span", { class: "opt-body" }, h("code", { class: "opt-code" }, String(f.text))),
+          h("span", { class: "opt-mark", "aria-hidden": "true" }, wrong ? u.icon("wrong") : null),
+          h("span", { class: "sr-only opt-state" }, wrong ? " (not right)" : ""));
+        if (st.sm2 && f.correct) { btn.classList.add("is-shown"); btn.querySelector(".opt-state").textContent = " (the right answer)"; }
+        btn.addEventListener("click", function () { pickFix(i, btn); });
+        group.appendChild(btn);
+      });
+      stepHolder.appendChild(group);
+      if (st.sm2) showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Read why, then pick it."));
+      else offerShowMe(st.w.length, function () {
+        st.sm2 = 1;
+        var right = stepHolder.querySelector('.option[data-correct="1"]');
+        if (right) { right.classList.add("is-shown"); right.querySelector(".opt-state").textContent = " (the right answer)"; u.focusEl(right); }
+        u.clear(showMeRow);
+        showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Read why, then pick it."));
+      });
+    }
+
+    function offerShowMe(wrongs, reveal) {
+      if (wrongs < u.revealAfter()) return;
+      var btn = u.button("Show me", { kind: "ghost", icon: "idea", class: "btn-showme" });
+      btn.addEventListener("click", function () {
+        if (!st.lf) st.sm = 1;
+        st.s += 1;
+        sound("reveal");
+        reveal();
+        changed("showme");
+      });
+      showMeRow.appendChild(h("p", { class: "showme-note" }, "Stuck? Show me marks the answer (it counts as a strike)."));
+      showMeRow.appendChild(btn);
+    }
+
+    function pickLine(n) {
+      if (st.lf || st.ok) return;
+      if (n === item.broken) {
+        st.lf = 1;
+        sound("correct");
+        fb.show("ok", "Yes — line " + n + " is where it goes wrong.", "Now pick the fix.");
+        renderPanel();
+        renderStep();
+        changed("step");
+        var first = stepHolder.querySelector(".option");
+        if (first) u.focusEl(first, { preventScroll: true });
+        return;
+      }
+      if (st.wl.indexOf(n) >= 0) return;
+      st.wl.push(n);
+      st.s += 1;
+      sound("wrong");
+      fb.show("bad", "Line " + n + " does what it says.", "The mistake is somewhere else. Compare each line with what R printed.");
+      renderPanel();
+      renderStep();
+      changed("strike");
+      var next = panelHolder.querySelector(".code-line-pick");
+      if (next) u.focusEl(next, { preventScroll: true });
+    }
+
+    function pickFix(i, btn) {
+      if (st.ok || btn.getAttribute("aria-disabled") === "true") return;
+      var f = fixes[i] || {};
+      if (f.correct) { solve(false); return; }
+      st.w.push(i);
+      st.s += 1;
+      sound("wrong");
+      fb.show("bad", "That fix doesn't work.", f.why || null);
+      renderStep();
+      changed("strike");
+      var next = stepHolder.querySelector('.option:not([aria-disabled="true"])');
+      if (next) u.focusEl(next, { preventScroll: true });
+    }
+
+    function solve(restoring) {
+      st.ok = 1;
+      st.lf = 1;
+      if (!restoring) st.t = takingsFor("bug", st.s === 0);
+      var right = fixes.filter(function (f) { return f.correct; })[0] || { text: "" };
+      u.clear(panelHolder);
+      u.clear(stepHolder);
+      u.clear(showMeRow);
+      hints.lock();
+      fb.show("ok", st.s === 0 ? "Fixed, first time!" : "Fixed.", right.why || null);
+      u.clear(after);
+      after.appendChild(fixedPair({
+        code: item.code, setup: item.setup, files: item.files, line: item.broken, fix: right.text,
+        brokenLabel: "Barry's script", fixedLabel: "Fixed"
+      }));
+      var ex = explainBox(item);
+      if (ex) after.appendChild(ex);
+      if (!restoring) {
+        sound("correct");
+        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: st.s === 0 });
+        changed("solved");
+      }
+    }
+
+    if (st.ok) solve(true);
+    else { renderPanel(); renderStep(); }
+
+    return {
+      el: root,
+      focus: function () {
+        var first = root.querySelector('.code-line-pick, .option:not([aria-disabled="true"])');
+        u.focusEl(first || root, { preventScroll: true });
+      },
+      destroy: function () {}
+    };
+  }
+
+  // ------------------------------------------------------------------------------------
+  // till — write real R
+  // ------------------------------------------------------------------------------------
+
+  /** Names a setup script creates ("prices <- …" → "prices"). */
+  function assignedNames(setup) {
+    var names = [];
+    String(setup || "").split("\n").forEach(function (line) {
+      var m = /^\s*([A-Za-z.][A-Za-z0-9._]*)\s*(<<-|<-|=(?!=))/.exec(line);
+      if (m && names.indexOf(m[1]) < 0) names.push(m[1]);
+    });
+    return names;
+  }
+
+  var STYLE_NOTES = {
+    "eq-assign": "It works! One habit for this course: store values with `<-` rather than `=`.",
+    "arrow-assign": "It works! One habit for this course: put the name first and use `<-` rather than `->`.",
+    "T-F": "It works! One habit for this course: write `TRUE` and `FALSE` in full rather than `T` and `F`."
+  };
+
+  function styleReminder(rules) {
+    var seen = {};
+    var notes = [];
+    (rules || []).forEach(function (r) {
+      var key = r && typeof r === "object" ? r.rule : r;
+      if (!STYLE_NOTES[key] || seen[key]) return;
+      seen[key] = true;
+      var where = r && r.line ? " (line " + r.line + ")" : "";
+      notes.push(STYLE_NOTES[key].replace(/\.$/, where + "."));
+    });
+    if (!notes.length) return null;
+    return rosaSays(notes.length === 1 ? notes[0] : { list: notes }, "style-note");
+  }
+
+  function draftKey(ctx, item) { return (ctx.shiftId || "x") + "/" + item.id; }
+
+  function readDraft(key) {
+    var S = FTT.Save;
+    if (!S || typeof S.draft !== "function") return null;
+    var d = u.safe(function () { return S.draft(key); }, null);
+    return typeof d === "string" && d ? d : null;
+  }
+
+  function writeDraft(key, code) {
+    var S = FTT.Save;
+    if (S && typeof S.saveDraft === "function") u.safe(function () { S.saveDraft(key, code); });
+  }
+
+  /** The .R file for "Try it in RStudio": comments, the hidden setup, then the starter. */
+  function rScript(item, ctx) {
+    var lines = [];
+    lines.push("# Food Truck Tycoon: shift " + (ctx.shiftId || "") + ", " + item.id);
+    var prompt = rich.plainText(item.prompt);
+    wrap(prompt, 76).forEach(function (l) { lines.push("# " + l); });
+    lines.push("#");
+    if (item.files && item.files.length) {
+      lines.push("# Keep this file in the same folder as " + item.files.join(" and ") + ", then in RStudio:");
+      lines.push("# Session > Set Working Directory > To Source File Location.");
+    }
+    lines.push("# Replace each ___ with your code, then run the script from the top.");
+    lines.push("");
+    if (item.setup) {
+      lines.push("# In the game, this was already in your session:");
+      lines.push(String(item.setup));
+      lines.push("");
+    }
+    lines.push(String(item.starter || ""));
+    return lines.join("\n") + "\n";
+  }
+
+  function wrap(text, width) {
+    var out = [];
+    String(text || "").split(/\n+/).forEach(function (para) {
+      var line = "";
+      para.split(/\s+/).forEach(function (word) {
+        if (!word) return;
+        if (line && (line + " " + word).length > width) { out.push(line); line = word; }
+        else line = line ? line + " " + word : word;
+      });
+      if (line) out.push(line);
+    });
+    return out;
+  }
+
+  function scriptName(item, ctx) {
+    return "shift-" + String(ctx.shiftId || "x").replace(/\./g, "-") + "-" + String(item.id).replace(/[^A-Za-z0-9-]/g, "-") + ".R";
+  }
+
+  /** "Try it in RStudio": download the data and a starter script. */
+  function rstudioDialog(item, ctx) {
+    var D = UI.dialogs;
+    if (!D) return;
+    var data = FTT.DATA || {};
+    var files = (item.files || []).slice();
+    var status = h("p", { class: "dl-status", role: "status", "aria-live": "polite" });
+    var name = scriptName(item, ctx);
+    var buttons = files.map(function (f) {
+      return u.button("Download " + f, {
+        kind: "ghost", icon: "download", onClick: function () {
+          if (typeof data[f] !== "string") { status.textContent = f + " isn't available in this copy of the game."; return; }
+          var ok = u.downloadText(f, data[f], "text/csv;charset=utf-8");
+          status.textContent = ok ? f + " downloaded." : "Your browser blocked the download.";
+        }
+      });
+    });
+    buttons.push(u.button("Download " + name, {
+      kind: "primary", icon: "download", onClick: function () {
+        var ok = u.downloadText(name, rScript(item, ctx), "text/plain;charset=utf-8");
+        status.textContent = ok ? name + " downloaded." : "Your browser blocked the download.";
+      }
+    }));
+    var steps = [
+      files.length ? "Download the file" + (files.length > 1 ? "s" : "") + " below and keep them in one folder." : "Download the script below.",
+      "Open `" + name + "` in RStudio.",
+      files.length ? "Choose **Session → Set Working Directory → To Source File Location**." : null,
+      "Replace each `___`, then run the whole script (**Source**, or select it all and press Ctrl+Enter / ⌘+Enter).",
+      "Compare what R prints with the task."
+    ].filter(Boolean);
+    D.open({
+      title: "Try it in RStudio",
+      icon: "rstudio",
+      size: "md",
+      className: "modal-rstudio",
+      body: h("div", null,
+        h("p", null, "This task works the same in RStudio on your own computer."),
+        rich.block([{ olist: steps }]),
+        h("div", { class: "dl-buttons" }, buttons),
+        status),
+      actions: [{ label: "Done", kind: "ghost", value: true }]
+    });
+  }
+
+  function createTill(item, ctx, st) {
+    if (typeof st.fc !== "number") st.fc = 0;
+    var root = h("div", { class: "item item-till" });
+    var fb = feedbackBox();
+    var key = draftKey(ctx, item);
+    var initial = readDraft(key) || String(item.starter || "");
+    var editor = null;
+    var busy = false;
+    var draftTimer = null;
+    var offStatus = null;
+
+    root.appendChild(typeTag(item));
+    root.appendChild(h("div", { class: "item-prompt" }, richBlock(item.prompt, "prompt-rich")));
+
+    // What is already in R's session and working folder.
+    var names = assignedNames(item.setup);
+    var session = [];
+    if (names.length) session.push(h("span", { class: "sess-part" }, "Already in your session: ", names.map(function (n, i) { return [i ? ", " : "", h("code", { class: "inline-code" }, n)]; })));
+    if (item.files && item.files.length) session.push(h("span", { class: "sess-part" }, "In your working folder: ", item.files.map(function (f, i) { return [i ? ", " : "", h("code", { class: "inline-code" }, f)]; })));
+    if (session.length) root.appendChild(h("p", { class: "till-session" }, u.icon("data"), h("span", null, session)));
+
+    // RStudio-like panes: script, console, plots.
+    var editorHost = h("div", { class: "editor-host" });
+    var runBtn = u.button("Run", { kind: "ghost", size: "sm", icon: "run", class: "btn-run", title: "Run the whole script (" + (UI.Editor ? UI.Editor.modKey : "Ctrl") + "+Enter). Runs are free." });
+    var checkBtn = u.button("Check my answer", { kind: "primary", size: "sm", icon: "check", class: "btn-check" });
+    var scriptPane = h("section", { class: "pane pane-script", "aria-label": "Script" },
+      h("div", { class: "pane-head" },
+        h("span", { class: "pane-tab" }, u.icon("script"), h("span", null, scriptName(item, ctx))),
+        h("span", { class: "pane-tools" }, runBtn, checkBtn)),
+      editorHost);
+    var consoleBody = h("div", { class: "console-body" });
+    var chip = rc.status.chip();
+    var consolePane = h("section", { class: "pane pane-console", "aria-label": "Console" },
+      h("div", { class: "pane-head" },
+        h("span", { class: "pane-tab" }, u.icon("console"), h("span", null, "Console")),
+        h("span", { class: "pane-meta" }, h("span", { class: "r-version" }, "R 4.3.3"), chip)),
+      consoleBody);
+    var plotsBody = h("div", { class: "plots-body" });
+    var plotsPane = h("section", { class: "pane pane-plots", "aria-label": "Plots", hidden: true },
+      h("div", { class: "pane-head" }, h("span", { class: "pane-tab" }, u.icon("plot"), h("span", null, "Plots"))),
+      plotsBody);
+    var ide = h("div", { class: "till-ide" }, scriptPane, h("div", { class: "till-right" }, consolePane, plotsPane));
+    root.appendChild(ide);
+
+    var resetBtn = u.button("Start again", { kind: "link", icon: "replay", class: "btn-reset" });
+    var rstudioBtn = u.button("Try it in RStudio", { kind: "link", icon: "rstudio", class: "btn-rstudio" });
+    root.appendChild(h("div", { class: "till-tools" }, resetBtn, rstudioBtn));
+    var styleHolder = h("div", { class: "style-holder" });
+    var showMeRow = h("div", { class: "showme-row" });
+    var fallback = h("div", { class: "till-fallback" });
+    root.appendChild(fb.el);
+    root.appendChild(styleHolder);
+    root.appendChild(showMeRow);
+    root.appendChild(fallback);
+    var hints = hintsPanel(item, st, function () { changed("hint"); });
+    if (hints.el) root.appendChild(hints.el);
+    var after = h("div", { class: "item-after" });
+    root.appendChild(after);
+
+    function changed(type) { if (ctx.onUpdate) ctx.onUpdate(st, { type: type }); }
+
+    function consoleIdle() {
+      u.clear(consoleBody);
+      consoleBody.appendChild(h("p", { class: "console-hint" },
+        "Press ", h("strong", null, "Run"), " to try your script — runs are free. ",
+        h("strong", null, "Check my answer"), " runs it and grades it."));
+    }
+
+    function showResult(res) {
+      u.clear(consoleBody);
+      consoleBody.appendChild(rc.result(res));
+      var pics = res && Array.isArray(res.plots) ? res.plots : [];
+      u.clear(plotsBody);
+      var pv = rc.plots(pics);
+      if (pv) { plotsBody.appendChild(pv); plotsPane.hidden = false; }
+      else plotsPane.hidden = true;
+    }
+
+    function setBusy(on, label) {
+      busy = on;
+      runBtn.disabled = on;
+      checkBtn.disabled = on || !!st.ok;
+      root.classList.toggle("is-busy", on);
+      if (on && label) {
+        u.clear(consoleBody);
+        consoleBody.appendChild(h("p", { class: "console-hint console-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("span", null, label)));
+      }
+    }
+
+    function code() { return editor ? editor.getValue() : initial; }
+
+    function runner() { return FTT.R && typeof FTT.R.run === "function" ? FTT.R : null; }
+
+    /** Wait for R, then call fn(R). Shows the fallback if R can't start. */
+    function withR(fn) {
+      var R = runner();
+      if (!R) { showFallback(); return Promise.resolve(null); }
+      var s = rc.status.get();
+      if (s === "failed") { showFallback(); return Promise.resolve(null); }
+      setBusy(true, s === "ready" ? "Running…" : "Starting R… your script runs as soon as it's ready.");
+      return rc.status.whenReady().then(function (ok) {
+        if (!ok) { setBusy(false); consoleIdle(); showFallback(); return null; }
+        if (rc.status.get() !== "busy") setBusy(true, "Running…");
+        return Promise.resolve(fn(R)).then(function (res) { setBusy(false); return res; }, function (err) {
+          setBusy(false);
+          u.clear(consoleBody);
+          consoleBody.appendChild(h("p", { class: "run-problem" }, "R couldn't run this script. Try again."));
+          if (global.console) console.warn("[Food Truck Tycoon] run failed", err);
+          return null;
+        });
+      });
+    }
+
+    function run() {
+      if (busy) return;
+      sound("run");
+      withR(function (R) { return R.run({ code: code(), setup: item.setup, files: item.files }); }).then(function (res) {
+        if (!res) return;
+        showResult(res);
+        if (res.problem === "unavailable") showFallback();
+        u.announce(res.problem ? rc.problemText(res.problem) : "Ran your script. " + (res.hadError ? "R printed an error." : "Output is in the console."));
+      });
+    }
+
+    function firstFailure(res) {
+      var list = Array.isArray(res.checks) ? res.checks : [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && !list[i].ok) return list[i].message || (item.checks && item.checks[i] && item.checks[i].fail) || "Not quite yet.";
+      }
+      return "Not quite yet.";
+    }
+
+    function check() {
+      if (busy || st.ok) return;
+      var R = runner();
+      if (!R || typeof R.check !== "function") { showFallback(); return; }
+      sound("run");
+      withR(function (r) { return r.check({ code: code(), setup: item.setup, files: item.files, checks: item.checks }); }).then(function (res) {
+        if (!res) return;
+        showResult(res);
+        if (res.problem === "blank" || res.problem === "unavailable" || res.problem === "timeout") {
+          fb.show("warn", res.problem === "blank" ? "Fill in the blank first." : "That didn't run.", rc.problemText(res.problem));
+          if (res.problem === "unavailable") showFallback();
+          return;
+        }
+        if (res.passed && !res.problem) {
+          solve(res, false);
+          return;
+        }
+        st.fc += 1;
+        st.s += 1;
+        sound("wrong");
+        fb.show("bad", "Not yet.", res.failure || (res.problem ? rc.problemText(res.problem) : firstFailure(res)));
+        if (res.setupError && global.console) console.warn("[Food Truck Tycoon] setup problem in " + item.id + ":", res.setupError);
+        renderShowMe();
+        changed("strike");
+      });
+    }
+
+    function renderShowMe() {
+      u.clear(showMeRow);
+      if (st.ok || st.fc < u.revealAfter() || !item.solution) return;
+      if (st.sm) {
+        showMeRow.appendChild(h("p", { class: "showme-note" }, "Rosa's answer is in the editor. Read it, then press Check my answer."));
+        return;
+      }
+      var btn = u.button("Show me the answer", { kind: "ghost", icon: "idea", class: "btn-showme" });
+      btn.addEventListener("click", function () {
+        st.sm = 1;
+        st.s += 1;
+        sound("reveal");
+        if (editor) editor.setValue(item.solution);
+        writeDraft(key, item.solution);
+        renderShowMe();
+        changed("showme");
+        if (editor) editor.focus();
+      });
+      showMeRow.appendChild(h("p", { class: "showme-note" }, "Stuck? Rosa can fill in the answer (it counts as a strike)."));
+      showMeRow.appendChild(btn);
+    }
+
+    function showFallback() {
+      u.clear(fallback);
+      if (st.ok) return;
+      var solutionBox = h("div", { class: "fallback-solution", hidden: true },
+        h("p", { class: "pane-label" }, "Rosa's answer"), rc.code(item.solution || ""),
+        item.solution ? rc.snippet(item.solution, item.setup, item.files, { label: "What it prints" }) : null);
+      var showBtn = u.button("Show Rosa's answer", { kind: "ghost", icon: "idea" });
+      showBtn.addEventListener("click", function () { solutionBox.hidden = false; showBtn.hidden = true; });
+      var doneBtn = u.button("I've done it in RStudio", { kind: "ghost", icon: "check" });
+      doneBtn.addEventListener("click", function () {
+        st.rs = 1;
+        solve(null, false);
+      });
+      var retry = u.button("Try starting R again", { kind: "link", icon: "replay" });
+      retry.addEventListener("click", function () {
+        u.clear(fallback);
+        setBusy(true, "Starting R…");
+        rc.status.start().then(function (ok) {
+          setBusy(false);
+          consoleIdle();
+          if (!ok) showFallback();
+        });
+      });
+      fallback.appendChild(h("div", { class: "fallback-box", role: "note" },
+        h("p", { class: "fallback-title" }, u.icon("warn"), h("span", null, "R couldn't start in this browser")),
+        h("p", null, "You can still do this task in RStudio: download the data and a starter script, run it, then compare with Rosa's answer. (Tasks done this way earn no takings.)"),
+        h("div", { class: "fallback-actions" },
+          u.button("Try it in RStudio", { kind: "primary", icon: "rstudio", onClick: function () { rstudioDialog(item, ctx); } }),
+          showBtn, doneBtn, retry),
+        solutionBox));
+    }
+
+    function solve(res, restoring) {
+      st.ok = 1;
+      if (!restoring) {
+        st.t = st.rs ? 0 : takingsFor("till", st.s === 0);
+        if (res && Array.isArray(res.style) && res.style.length) st.sty = res.style.map(function (r) { return { rule: r.rule, line: r.line }; }).slice(0, 4);
+      }
+      checkBtn.disabled = true;
+      u.setLabel(checkBtn, "Done");
+      u.clear(showMeRow);
+      u.clear(fallback);
+      hints.lock();
+      if (st.rs) fb.show("ok", "Marked as done in RStudio.", "Compare your script with Rosa's answer below.");
+      else fb.show("ok", st.s === 0 ? "Passed, first time!" : "Passed.", st.sm ? "That's Rosa's answer — make sure each line makes sense to you." : "Every check passed.");
+      u.clear(styleHolder);
+      var note = styleReminder(st.sty);
+      if (note) styleHolder.appendChild(note);
+      u.clear(after);
+      var extra = null;
+      if (item.solution && (st.rs || st.sm || (editor && editor.getValue().trim() !== String(item.solution).trim()))) {
+        extra = h("details", { class: "rosa-version", open: st.rs ? true : null },
+          h("summary", null, "Rosa's version"),
+          rc.code(item.solution),
+          rc.snippet(item.solution, item.setup, item.files, { label: "What Rosa's version prints" }));
+      }
+      var ex = explainBox(item, extra);
+      if (ex) after.appendChild(ex);
+      if (!restoring) {
+        sound("correct");
+        if (ctx.onSolved) ctx.onSolved({ takings: st.t, strikes: st.s, hints: st.h, clean: st.s === 0, rstudio: !!st.rs });
+        changed("solved");
+      }
+    }
+
+    // Wire up.
+    if (UI.Editor) {
+      editor = UI.Editor.create(editorHost, {
+        value: initial,
+        label: "R script for this task",
+        onRun: run,
+        onChange: function (value) {
+          clearTimeout(draftTimer);
+          draftTimer = setTimeout(function () { writeDraft(key, value); }, 400);
+        }
+      });
+    } else {
+      editorHost.appendChild(h("pre", { class: "code-fallback" }, initial));
+    }
+    runBtn.addEventListener("click", run);
+    checkBtn.addEventListener("click", check);
+    rstudioBtn.addEventListener("click", function () { rstudioDialog(item, ctx); });
+    resetBtn.addEventListener("click", function () {
+      if (!editor) return;
+      var D = UI.dialogs;
+      var doReset = function () {
+        editor.setValue(String(item.starter || ""));
+        writeDraft(key, String(item.starter || ""));
+        editor.focus();
+      };
+      if (D && editor.getValue() !== String(item.starter || "")) {
+        D.confirm({ title: "Start again?", message: "Put the starter script back in the editor? Your changes will be lost.", confirmLabel: "Start again", danger: true })
+          .then(function (yes) { if (yes) doReset(); });
+      } else doReset();
+    });
+    consoleIdle();
+    offStatus = rc.status.on(function (status) {
+      if (status === "failed" && !st.ok) showFallback();
+    });
+    if (rc.status.get() === "failed" && !st.ok) showFallback();
+    if (st.ok) solve(null, true);
+    else renderShowMe();
+    if (st.ok && st.fc === 0 && !st.sty) { /* nothing more to restore */ }
+
+    return {
+      el: root,
+      focus: function () {
+        if (!editor) return;
+        if (!st.ok && editor.firstBlank()) editor.selectFirstBlank();
+        else editor.focus();
+      },
+      refresh: function () { if (editor) editor.refresh(); },
+      destroy: function () {
+        clearTimeout(draftTimer);
+        if (editor) {
+          writeDraft(key, editor.getValue());
+          editor.destroy();
+        }
+        if (offStatus) offStatus();
+      }
+    };
+  }
+
+  // ------------------------------------------------------------------------------------
+  // Public: create
+  // ------------------------------------------------------------------------------------
+
+  function create(item, ctx) {
+    ctx = ctx || {};
+    var st = loadState(ctx.state);
+    var view;
+    if (item.type === "choice" || item.type === "truefalse") view = createQuestion(item, ctx, st);
+    else if (item.type === "bug") view = createBug(item, ctx, st);
+    else if (item.type === "till") view = createTill(item, ctx, st);
+    else {
+      view = { el: h("div", { class: "item" }, h("p", null, "This item can't be shown.")), focus: function () {}, destroy: function () {} };
+      st.ok = 1;
+    }
+    view.state = function () { return st; };
+    view.solved = function () { return !!st.ok; };
+    view.el.setAttribute("data-item", item.id);
+    view.el.setAttribute("data-type", item.type);
+    return view;
+  }
+
+  // ------------------------------------------------------------------------------------
+  // Practice rounds: a question with no feedback, and its review
+  // ------------------------------------------------------------------------------------
+
+  /** opts: { seed, picked (value or undefined), onPick(value) } */
+  function quiz(item, opts) {
+    opts = opts || {};
+    var root = h("div", { class: "item item-" + item.type + " item-quiz" + (item.kind ? " kind-" + item.kind : "") });
+    root.appendChild(typeTag(item));
+    root.appendChild(h("div", { class: "item-prompt" }, richBlock(item.type === "truefalse" ? item.statement : item.prompt, "prompt-rich")));
+    var block = questionCode(item, false);
+    if (block) root.appendChild(block);
+    if (item.type === "truefalse") root.appendChild(h("p", { class: "tf-ask" }, "True or false?"));
+    var group = h("div", { class: "options" + (item.kind === "predict" ? " options-console" : "") + (item.type === "truefalse" ? " options-tf" : ""), role: "radiogroup", "aria-label": "Answers" });
+    var choices = choicesOf(item, opts.seed);
+    var btns = [];
+    choices.forEach(function (c, i) {
+      var selected = opts.picked === c.value;
+      var btn = h("button", { type: "button", class: "option" + (selected ? " is-picked" : ""), role: "radio", "aria-checked": selected ? "true" : "false", "data-value": String(c.value), tabindex: selected || (opts.picked === undefined && i === 0) ? "0" : "-1" },
+        item.type === "truefalse" ? null : h("span", { class: "opt-letter", "aria-hidden": "true" }, LETTERS[i]),
+        h("span", { class: "opt-body" }, c.content),
+        h("span", { class: "opt-mark", "aria-hidden": "true" }));
+      btn.addEventListener("click", function () { select(i); });
+      btn.addEventListener("keydown", function (e) {
+        var dir = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+        if (!dir) return;
+        e.preventDefault();
+        select((i + dir + btns.length) % btns.length);
+      });
+      btns.push(btn);
+      group.appendChild(btn);
+    });
+    function select(i) {
+      btns.forEach(function (b, j) {
+        b.classList.toggle("is-picked", j === i);
+        b.setAttribute("aria-checked", j === i ? "true" : "false");
+        b.tabIndex = j === i ? 0 : -1;
+      });
+      u.focusEl(btns[i], { preventScroll: true });
+      sound("click");
+      if (opts.onPick) opts.onPick(choices[i].value);
+    }
+    root.appendChild(group);
+    return {
+      el: root,
+      focus: function () {
+        var target = btns.filter(function (b) { return b.tabIndex === 0; })[0] || btns[0];
+        u.focusEl(target, { preventScroll: true });
+      }
+    };
+  }
+
+  /** A round question reviewed: the player's answer, the right one and why. */
+  function review(item, answer, opts) {
+    opts = opts || {};
+    var right = isCorrect(item, answer);
+    var root = h("article", { class: "review-item " + (right ? "is-right" : "is-wrong") });
+    root.appendChild(h("p", { class: "review-verdict" }, u.icon(right ? "correct" : "wrong"), h("span", null, right ? "Right" : answer === undefined || answer === null ? "Not answered" : "Not right")));
+    root.appendChild(h("div", { class: "item-prompt" }, richBlock(item.type === "truefalse" ? item.statement : item.prompt, "prompt-rich")));
+    var block = questionCode(item, true);
+    if (block) root.appendChild(block);
+    var group = h("ul", { class: "review-options" + (item.kind === "predict" ? " options-console" : "") });
+    choicesOf(item, opts.seed).forEach(function (c) {
+      var mine = answer === c.value;
+      var cls = c.correct ? "is-correct" : mine ? "is-wrong" : "";
+      group.appendChild(h("li", { class: "review-option " + cls },
+        h("span", { class: "opt-body" }, c.content),
+        c.correct ? h("span", { class: "review-tag tag-right" }, "right answer") : null,
+        mine ? h("span", { class: "review-tag tag-mine" }, "your answer") : null,
+        (mine || c.correct) && c.why && item.type !== "truefalse" ? h("div", { class: "review-why" }, rich.inline(c.why)) : null));
+    });
+    root.appendChild(group);
+    if (item.type === "truefalse" && item.why) root.appendChild(h("div", { class: "review-why" }, rich.inline(item.why)));
+    var reveal = breaksReveal(item);
+    if (reveal) root.appendChild(reveal);
+    if (item.explain) root.appendChild(h("div", { class: "review-explain" }, richBlock(item.explain)));
+    return root;
+  }
+
+  UI.items = {
+    create: create,
+    quiz: quiz,
+    review: review,
+    isCorrect: isCorrect,
+    takingsFor: takingsFor,
+    assignedNames: assignedNames,
+    rScript: rScript,
+    rstudioDialog: rstudioDialog,
+    styleReminder: styleReminder,
+    breaksPanel: breaksPanel,
+    fixedPair: fixedPair,
+    rosaSays: rosaSays,
+    TYPE_LABEL: TYPE_LABEL
+  };
+})(typeof window !== "undefined" ? window : globalThis);

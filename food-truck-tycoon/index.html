@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-text-size="md">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Food Truck Tycoon</title>
+  <meta name="description" content="Food Truck Tycoon: run Rosa's food truck with R. Each shift is one session of an introductory R course, with quick questions and real R 4.3.3 running in your browser.">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#E04A32">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='16' width='44' height='30' rx='6' fill='%23E04A32'/%3E%3Cpath d='M48 24h6l6 9v13H48z' fill='%23C23A23'/%3E%3Crect x='12' y='22' width='26' height='12' rx='2' fill='%23FFF4DA'/%3E%3Cpath d='M10 22h30v-4H10z' fill='%23FFD34D'/%3E%3Ccircle cx='18' cy='48' r='6' fill='%232B2B30'/%3E%3Ccircle cx='50' cy='48' r='6' fill='%232B2B30'/%3E%3C/svg%3E">
+
+  <!-- Record script files that fail to load (a missing shift file, a syntax error) so the game can say so quietly. -->
+  <script>
+    window.FTT_LOAD_ERRORS = [];
+    window.addEventListener("error", function (e) {
+      if (window.FTT_LOAD_DONE) return;
+      var t = e && e.target;
+      if (t && t.tagName === "SCRIPT") window.FTT_LOAD_ERRORS.push({ src: t.getAttribute("src") || "", kind: "missing" });
+      else if (e && e.filename) window.FTT_LOAD_ERRORS.push({ src: e.filename, kind: "error", message: String(e.message || "") });
+    }, true);
+  </script>
+
+  <!-- Self-hosted fonts (assets/fonts): no font service is contacted. -->
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <noscript>
+    <div class="noscript">
+      <h1>Food Truck Tycoon</h1>
+      <p>This game needs JavaScript. Please turn JavaScript on, or open the game in another browser.</p>
+    </div>
+  </noscript>
+
+  <a class="skip-link" href="#main">Skip to the game</a>
+  <div id="app">
+    <header id="topbar" class="topbar" hidden></header>
+    <div id="notices" class="notices"></div>
+    <main id="main" tabindex="-1">
+      <div class="boot" role="status">
+        <div class="boot-truck" aria-hidden="true"></div>
+        <p>Warming up the fryer…</p>
+      </div>
+    </main>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-alert" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+  <div id="print-root"></div>
+
+  <!-- Engine -->
+  <script src="js/config.js"></script>
+  <script src="js/engine/scorm.js"></script>
+  <script src="js/engine/save.js"></script>
+  <script src="js/engine/progress.js"></script>
+  <script src="js/engine/data-files.js"></script>
+  <script src="js/engine/runner.js"></script>
+
+  <!-- Content (a shift file that fails to load leaves its shifts out; the game says so quietly) -->
+  <script src="js/content/registry.js"></script>
+  <script src="js/content/story.js"></script>
+  <script src="js/content/outputs.js"></script>
+  <script src="js/content/w1-basics.js"></script>
+  <script src="js/content/w2-data-fights-back.js"></script>
+  <script src="js/content/w3-whole-table.js"></script>
+  <script src="js/content/w4-describe-picture-test.js"></script>
+
+  <!-- Interface -->
+  <script src="js/ui/icon-data.js"></script>
+  <script src="js/ui/icons.js"></script>
+  <script src="js/ui/util.js"></script>
+  <script src="js/ui/richtext.js"></script>
+  <script src="js/ui/sound.js"></script>
+  <script src="js/ui/dialogs.js"></script>
+  <script src="js/ui/editor.js"></script>
+  <script src="js/ui/console.js"></script>
+  <script src="js/ui/truck.js"></script>
+  <script src="js/ui/customise.js"></script>
+  <script src="js/ui/items.js"></script>
+  <script src="js/ui/panels.js"></script>
+  <script src="js/ui/screen-title.js"></script>
+  <script src="js/ui/screen-lot.js"></script>
+  <script src="js/ui/screen-shift.js"></script>
+  <script src="js/ui/screen-rounds.js"></script>
+  <script src="js/ui/screen-report.js"></script>
+  <script src="js/ui/app.js"></script>
+  <script>window.FTT_LOAD_DONE = true;</script>
+</body>
+</html>

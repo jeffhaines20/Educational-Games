@@ -162,4 +162,171 @@
     ],
     wrap: "The rail is clear, every stop is totalled, and an empty stop or a missing rating can't fool you any more. Rosa pins your summary above the till."
   });
+
+  // ---------------------------------------------------------------------------------------
+  // 2.4 The business plan — what data analysis is for
+  // ---------------------------------------------------------------------------------------
+  FTT.defineShift({
+    id: "2.4", week: 2, order: 4,
+    title: "The business plan",
+    story: "Ms Okoye, an investor, has heard about the truck. Before she'll talk about a second one, she wants a plan: what you'll ask of Rosa's receipts, and how you'll get from a shoebox to an answer.",
+    idea: {
+      title: "Five stages take you from a question to an answer",
+      body: [
+        "Every analysis runs through the same five stages: **ask** a clear question, **get** the data, **clean** it, **summarise** it, and **communicate** the answer.",
+        { table: { head: ["Stage", "On Rosa's receipts"], rows: [
+          ["Ask", "Does the combo deal raise the average order?"],
+          ["Get", "`orders <- read.csv(\"truck_orders.csv\")`"],
+          ["Clean", "`orders$deal <- trimws(tolower(orders$deal))`"],
+          ["Summarise", "`mean(orders$order_total, na.rm = TRUE)`"],
+          ["Communicate", "One plain sentence for Ms Okoye, printed with `cat()`"]
+        ] } },
+        "In the file, each **row** is one observation (one order) and each **column** is one variable. A variable is either a **measurement**, a number you can average like `order_total`, or a **category**, a label you count like `stop`.",
+        { tip: "Leaving rows out is a decision. Count them, and write down how many and why." }
+      ],
+      examples: [
+        { code: "orders <- read.csv(\"truck_orders.csv\")\nnrow(orders)\nncol(orders)\nnames(orders)", files: ["truck_orders.csv"] },
+        { code: "mean(orders$order_total, na.rm = TRUE)\ntable(orders$stop)", setup: "orders <- read.csv(\"truck_orders.csv\")", files: ["truck_orders.csv"] }
+      ]
+    },
+    newToday: ["nrow()", "ncol()", "names()", "table()", "cat()"],
+    items: [
+      {
+        id: "q1", type: "choice", kind: "concept",
+        prompt: "Which of the five stages is the second line?",
+        code: "orders <- read.csv(\"truck_orders.csv\")\norders$deal <- trimws(tolower(orders$deal))",
+        files: ["truck_orders.csv"],
+        options: [
+          { text: "Get", why: "Getting the data is the first line, `read.csv()`. The second line works on data you already have." },
+          { text: "Clean", correct: true, why: "Yes: it turns nine spellings of three deals into one spelling each, so R can count them properly." },
+          { text: "Summarise", why: "A summary boils the data down to a few numbers, like a mean or a count. This line changes the `deal` column but boils nothing down." },
+          { text: "Communicate", why: "Communicating means telling someone the answer. This line prints nothing and reports nothing." }
+        ],
+        hints: ["What happens to `\" None \"` and `\"NONE\"` when this line runs?"],
+        explain: "Cleaning fixes the data's problems before you summarise it. After this line, `\" None \"`, `\"NONE\"` and `\"None\"` are all `\"none\"`, so a count of each deal is finally right."
+      },
+      {
+        id: "q2", type: "choice", kind: "concept",
+        prompt: "`truck_orders.csv` has 300 rows. What does one row describe?",
+        options: [
+          { text: "One stop and all of its orders", why: "Then the file would have just 5 rows. Each stop turns up on 60 rows, one for each of its orders." },
+          { text: "One week of trading", why: "There are only 4 weeks but 300 rows. The week is a column, recorded for every order." },
+          { text: "One order", correct: true, why: "Yes: each row is one observation, here one order, and each column records one thing about it." },
+          { text: "One item on the menu", why: "The menu has four items, but there are 300 rows: each item appears on many rows, once per order." }
+        ],
+        hints: ["Is there anything Rosa had exactly 300 of?"],
+        explain: "A row is one **observation**: here, one order. A column is one **variable**: one thing recorded about every order, such as its `stop` or its `order_total`. That's why `str(orders)` reports 300 *obs.* of 8 *variables*."
+      },
+      {
+        id: "q3", type: "choice", kind: "concept",
+        prompt: "The **ask** stage comes first. Which of these questions can Rosa's orders file answer?",
+        options: [
+          { text: "Why do customers choose the combo deal?", why: "The file records *which* deal each customer chose, not *why*. You would have to ask them." },
+          { text: "How many people walked past without buying?", why: "The file holds orders only. Someone who didn't buy left no row at all." },
+          { text: "How long did each customer wait for their food?", why: "No column records waiting times, so no R code can find them." },
+          { text: "Which stop has the highest average order?", correct: true, why: "Yes: every row has a `stop` and an `order_total`, which is all this question needs." }
+        ],
+        hints: ["The columns are `stop`, `item`, `deal`, `week_text`, `order_total`, `rating` and `spice`. Which question could you answer from those alone?"],
+        explain: "A good question is one your variables can answer. Before you write any R, check that the file has a column for every part of the question; if it doesn't, change the question or get more data."
+      },
+      {
+        id: "q4", type: "choice", kind: "message",
+        prompt: "Rosa tried to summarise where she sold with `mean()`. What went wrong?",
+        code: "orders <- read.csv(\"truck_orders.csv\")\nmean(orders$stop)",
+        files: ["truck_orders.csv"],
+        breaks: { line: 2, fix: "table(orders$stop)" },
+        options: [
+          { text: "`$` only works on lists, not on data frames", why: "A data frame *is* a list of columns, so `$` works: `orders$stop` is the stop column." },
+          { text: "`stop` holds missing values, so it needs `na.rm = TRUE`", why: "`na.rm = TRUE` only leaves out `NA`s. It can't turn stop names into numbers, so R would still warn." },
+          { text: "`stop` is a category, not a number", correct: true, why: "Yes: names like `\"park\"` can't be averaged. You average a measurement and count a category: `table(orders$stop)` counts the orders at each stop." },
+          { text: "The file wasn't read, so `orders` doesn't exist", why: "Then R would stop with `object 'orders' not found`. The first line read the file." }
+        ],
+        hints: ["What kind of values does `orders$stop` hold? Could you add them up?"],
+        explain: [
+          "A **measurement** is a number you can average, like `order_total`. A **category** is a label you count, like `stop`. Use `mean()` on measurements and `table()` on categories.",
+          "R didn't stop here: it printed `NA` with a warning and carried on. Always read warnings, because they're often the only clue."
+        ]
+      },
+      {
+        id: "till-1", type: "till",
+        prompt: [
+          "Run four of the stages on Rosa's question *Which deal do customers choose most?*",
+          "The script already gets the data and summarises it. Fill in the **clean** step, so that each deal has one spelling."
+        ],
+        files: ["truck_orders.csv"],
+        starter: "# Ask: which deal do customers choose most?\n# Get\norders <- read.csv(\"truck_orders.csv\")\n# Clean: one spelling for each deal\norders$deal <- ___\n# Summarise\ntable(orders$deal)",
+        checks: [
+          { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
+          { r: "length(table(orders$deal)) == 3", fail: "There should be exactly three deals left. Remove the spaces and the capitals." },
+          { r: "all(orders$deal %in% c(\"none\", \"sauce\", \"combo\"))", fail: "Some deals still have capitals or spaces: make every spelling lower case, with no spaces." },
+          { outputMatches: "^combo +none +sauce", fail: "Keep the `table()` line, so the counts print." }
+        ],
+        solution: "# Ask: which deal do customers choose most?\n# Get\norders <- read.csv(\"truck_orders.csv\")\n# Clean: one spelling for each deal\norders$deal <- trimws(tolower(orders$deal))\n# Summarise\ntable(orders$deal)",
+        hints: [
+          "Two text functions from Session 2.2 do the job: one removes spaces at the ends, one turns capitals into lower case.",
+          "Put one inside the other, around `orders$deal`."
+        ],
+        explain: [
+          "After cleaning, `table()` finds exactly 100 orders for each deal. So the answer to Rosa's question is that no deal is more popular: customers choose each one equally often.",
+          "Saying that in one plain sentence is the fifth stage, **communicate**."
+        ]
+      },
+      {
+        id: "q5", type: "truefalse",
+        statement: "`na.rm = TRUE` makes this average use all 300 of Rosa's orders.",
+        code: "orders <- read.csv(\"truck_orders.csv\")\nmean(orders$order_total, na.rm = TRUE)",
+        files: ["truck_orders.csv"],
+        answer: false,
+        why: "`na.rm = TRUE` *removes* the 15 orders with no total, so this average comes from 285 orders, not 300.",
+        hints: ["What do the letters *rm* in `na.rm` stand for?"],
+        explain: [
+          "Every `na.rm = TRUE` leaves rows out of that calculation. That's often the right call, but it is a decision, so report it.",
+          { quote: "Average order 11.65 dollars, from the 285 orders that have a total.", by: "Your report to Ms Okoye" }
+        ]
+      },
+      {
+        id: "till-2", type: "till",
+        prompt: [
+          "Ms Okoye wants to know how many orders the averages leave out.",
+          "Count the orders with no `order_total` and store the count in `n_dropped`. The last line records the decision in plain words."
+        ],
+        files: ["truck_orders.csv"],
+        starter: "orders <- read.csv(\"truck_orders.csv\")\n# Orders with no total are left out of every average\nn_dropped <- ___\ncat(\"Left out\", n_dropped, \"of\", nrow(orders), \"orders: no total\\n\")",
+        checks: [
+          { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
+          { exists: "n_dropped", fail: "Store the count in `n_dropped`." },
+          { r: "isTRUE(all.equal(n_dropped, 15))", fail: "Not quite: count the missing values in `orders$order_total`." },
+          { output: "Left out 15 of 300 orders: no total", fail: "Keep the `cat()` line, so the decision is printed." }
+        ],
+        solution: "orders <- read.csv(\"truck_orders.csv\")\n# Orders with no total are left out of every average\nn_dropped <- sum(is.na(orders$order_total))\ncat(\"Left out\", n_dropped, \"of\", nrow(orders), \"orders: no total\\n\")",
+        hints: [
+          "Which Week 1 function says `TRUE` for every missing value?",
+          "`is.na()` marks each missing total `TRUE`, and `sum()` counts the `TRUE`s."
+        ],
+        explain: [
+          "15 of the 300 orders have no total (the card reader failed), so every average of `order_total` rests on 285 orders.",
+          { tip: "Record every row you drop where readers will see it: how many, and why. A printed line like this one, or a comment in the script, does the job." }
+        ]
+      },
+      {
+        id: "bug", type: "bug",
+        story: "Barry has been peeking at Rosa's books. His script says her truck took just 8 orders in four weeks. Which line is quietly wrong?",
+        files: ["truck_orders.csv"],
+        code: "rosa_orders <- read.csv(\"truck_orders.csv\")\nn_orders <- length(rosa_orders)\ncat(\"Rosa's truck took\", n_orders, \"orders\\n\")\ncat(\"That is\", n_orders / 4, \"orders a week\\n\")",
+        broken: 2,
+        fixes: [
+          { text: "n_orders <- ncol(rosa_orders)", why: "`ncol()` counts columns, the 8 variables: exactly what `length()` was already doing." },
+          { text: "n_orders <- nrow(rosa_orders)", correct: true, why: "Yes: `nrow()` counts rows, and each row is one order: 300 orders, 75 a week." },
+          { text: "n_orders <- length(names(rosa_orders))", why: "`names()` gives the 8 column names, so this still counts variables, not orders." },
+          { text: "n_orders <- sum(rosa_orders$order_total)", why: "That adds up money, not orders, and with 15 totals missing the answer is `NA` anyway." }
+        ],
+        hints: ["A data frame is a list of columns. What does `length()` count for a list?"],
+        explain: [
+          "A data frame is a list of columns, so `length()` counts its columns: 8 variables. Barry wanted the number of observations, which is the number of rows.",
+          "Use `nrow()` for rows (observations) and `ncol()` for columns (variables)."
+        ]
+      }
+    ],
+    wrap: "The business plan hangs on a clipboard by the till: five stages, with every dropped row written down. Ms Okoye promises to come back for the numbers."
+  });
 })();

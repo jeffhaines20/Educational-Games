@@ -191,8 +191,21 @@ function snippetsOf(shift) {
 
 const NAME_RE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
+/** Names the code assigns a function to (`name <- function(...)`), so calling them is fine. */
+function definedFunctions(tokenLists) {
+  const out = new Set();
+  for (const toks of tokenLists) {
+    const real = (toks || []).filter((t) => t.token !== "COMMENT");
+    for (let i = 0; i + 2 < real.length; i++) {
+      if (real[i].token === "SYMBOL" && real[i + 1].token === "LEFT_ASSIGN" && real[i + 2].token === "FUNCTION") out.add(real[i].text);
+    }
+  }
+  return out;
+}
+
 function codeRules(snippet, tokens, week, report) {
   const exempt = new Set(snippet.exempt || []);
+  const ownFunctions = snippet.ownFunctions || new Set();
   const lines = snippet.code.split("\n");
   if (tokens === null) {
     if (!exempt.size) report(snippet.where, "doesn't parse as R (only What breaks code may)");
@@ -203,6 +216,7 @@ function codeRules(snippet, tokens, week, report) {
     const at = snippet.where + " line " + t.line;
     if (FORBIDDEN_TOKENS[t.token]) report(at, FORBIDDEN_TOKENS[t.token]);
     if (t.token === "SYMBOL_FUNCTION_CALL") {
+      if (ownFunctions.has(t.text)) return;           // the player's (or the setup's) own function
       const w = weekOfFunction(t.text);
       if (w === null) report(at, t.text + "() is not in the course's vocabulary (COURSE-MAP §4–5)");
       else if (w > week) report(at, t.text + "() is a week " + w + " function; this is week " + week);
@@ -387,7 +401,8 @@ async function main(argv) {
         for (const sn of snippetsOf(s)) {
           const at = where + " → " + sn.where;
           const toks = await tokensOf(sn.role === "starter" ? sn.code.replace(/___/g, "blank_value") : sn.code);
-          codeRules(Object.assign({}, sn, { where: at }), toks, s.week, report);
+          const ownFunctions = definedFunctions([toks, sn.setup ? await tokensOf(sn.setup) : null]);
+          codeRules(Object.assign({}, sn, { where: at, ownFunctions }), toks, s.week, report);
           if (sn.run === false) continue;
           const res = await r.run({ code: sn.code, setup: sn.setup, files: sn.files });
           ran++;

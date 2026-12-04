@@ -97,7 +97,7 @@ A shift may use only functions from its own week and earlier weeks.
 | Week | New this week |
 |---|---|
 | 1 | `<-` `c` `class` `length` `str` `seq` `rep` `:` `sum` `mean` `median` `min` `max` `range` `round` `sd` `var` `quantile` `summary` `[` `which` `which.max` `is.na` `na.rm =` `&` `\|` `!` `%in%` `function` `return` `invisible` `sapply` `cat` `sprintf` `print` `paste` `read.csv` `head` `nrow` `ncol` `getwd` `install.packages` `library` `::` `?` `sessionInfo` |
-| 2 | `ifelse` `any` `all` `factor` `levels` `nlevels` `droplevels` `table` `trimws` `tolower` `toupper` `nchar` `substr` `sub` `gsub` `paste0` `list` `[[` `$` `names` `lapply` `seq_along` `seq_len` `complete.cases` `as.integer` `as.numeric` `as.character` |
+| 2 | `ifelse` `any` `all` `factor` `levels` `nlevels` `droplevels` (see §5) `table` `trimws` `tolower` `toupper` `nchar` `substr` `sub` `gsub` `paste0` `list` `[[` `$` `names` `lapply` `seq_along` `seq_len` `complete.cases` `as.integer` `as.numeric` `as.character` |
 | 3 | `dim` `tail` `subset` `order` `merge` `rbind` `cbind` `do.call` `write.csv` `aggregate` `tapply` `xtabs` `prop.table` `apply` `stack` `unstack` `as.data.frame` `as.table` `\|>` (optional) |
 | 4 | `IQR` `cor` `lm` `coef` `hist` `boxplot` `plot` `barplot` `abline` `lines` `legend` `par` `png` `dev.off` `t.test` |
 
@@ -108,7 +108,8 @@ Allowed anywhere: arithmetic (`+ - * / ^ %% %/%`), comparisons (`== != < > <= >=
 
 * **Loops** (`for`, `while`, `repeat`) — not taught; the course uses whole-vector
   arithmetic, `sapply()`, `lapply()` and `aggregate()` instead.
-* `cut()`, `list.files()`, `droplevels()` (may not have been taught), `setwd()`.
+* `cut()`, `list.files()`, `setwd()`, and `droplevels()`: it is in the Week 2 list, but it may
+  not have been taught, so the game leaves it out.
 * **Randomness:** `sample()`, `rnorm()`, `runif()`, `set.seed()`.
 * Writing tidyverse code (`library(dplyr)`, `%>%`, `ggplot()` — except the
   `could not find function "ggplot"` trap, in What breaks form).

@@ -1,0 +1,181 @@
+/*
+ * Food Truck Tycoon — practice rounds (DESIGN §4.6): the health inspection and the food truck
+ * festival. Questions are drawn from the shifts' own quick questions, balanced by session; no
+ * hints and no feedback until the end, then a review of every question with its explanation.
+ * A score of 80 % or more unlocks the round's truck feature. Registered as FTT.UI.screens.round.
+ */
+(function (global) {
+  "use strict";
+  var FTT = (global.FTT = global.FTT || {});
+  var UI = (FTT.UI = FTT.UI || {});
+  var u = UI.util;
+  var h = u.h;
+  var screens = (UI.screens = UI.screens || {});
+
+  function sound(name, arg) { if (UI.sound) UI.sound.play(name, arg); }
+
+  /** Draw `count` questions: one from each session in turn (shuffled within), then shuffle. */
+  function draw(round, rand) {
+    var c = FTT.content;
+    var pool = c && c.roundPool ? u.safe(function () { return c.roundPool(round.id); }, []) : [];
+    var bySession = {};
+    var order = [];
+    pool.forEach(function (entry) {
+      if (!bySession[entry.shift]) { bySession[entry.shift] = []; order.push(entry.shift); }
+      bySession[entry.shift].push(entry);
+    });
+    order.forEach(function (sid) { bySession[sid] = u.shuffle(bySession[sid], rand); });
+    var count = Math.min(round.count || pool.length, pool.length);
+    var picked = [];
+    var turn = 0;
+    while (picked.length < count) {
+      var progressed = false;
+      for (var i = 0; i < order.length && picked.length < count; i++) {
+        var list = bySession[order[(i + turn) % order.length]];
+        if (list.length) { picked.push(list.shift()); progressed = true; }
+      }
+      turn += 1;
+      if (!progressed) break;
+    }
+    return u.shuffle(picked, rand);
+  }
+
+  screens.round = function (params, app) {
+    var c = FTT.content;
+    var round = c && c.round ? u.safe(function () { return c.round(params.id); }, null) : null;
+    var root = h("section", { class: "screen screen-round" });
+    if (!round) {
+      root.appendChild(h("div", { class: "page-narrow" }, h("h1", null, "This round isn't available"),
+        u.button("Back to the lot", { kind: "primary", icon: "back", onClick: function () { app.go("lot"); } })));
+      return { el: root, title: "Practice round" };
+    }
+    var feature = c.feature ? u.safe(function () { return c.feature(round.feature); }, null) : null;
+    var passMark = typeof round.pass === "number" ? round.pass : 0.8;
+    var questions = [];
+    var answers = [];
+    var seedBase = String(Math.floor(Math.random() * 1e9));
+    var index = 0;
+    var quizView = null;
+
+    function record() {
+      var p = u.profile();
+      return p && p.rounds && p.rounds[round.id] ? p.rounds[round.id] : null;
+    }
+
+    function intro() {
+      u.clear(root);
+      var rec = record();
+      var pool = c.roundPool ? u.safe(function () { return c.roundPool(round.id).length; }, 0) : 0;
+      var size = Math.min(round.count || 0, pool);
+      var start = u.button("Start the round", { kind: "primary", size: "lg", after: "next", class: "btn-start-round", disabled: size < 4 });
+      start.addEventListener("click", function () {
+        questions = draw(round, Math.random);
+        answers = questions.map(function () { return undefined; });
+        index = 0;
+        sound("horn");
+        ask();
+      });
+      root.appendChild(h("div", { class: "page-narrow round-intro" },
+        h("article", { class: "ticket round-ticket" },
+          h("p", { class: "ticket-kicker" }, "Practice round"),
+          h("h1", { class: "ticket-title" }, round.title),
+          h("p", { class: "lead" }, round.subtitle),
+          UI.rich.block({ list: [
+            size + " questions from the shifts" + (size < (round.count || 0) ? " (more appear as more shifts are available)" : "") + ".",
+            "No hints and no feedback until the end: then you can review every question.",
+            "Score " + Math.round(passMark * 100) + "% or more" + (feature ? " to win the **" + feature.name.toLowerCase() + "** for your truck." : ".")
+          ] }),
+          rec && rec.plays ? h("p", { class: "round-best" }, "Your best: " + rec.best + " of " + rec.of + ".") : null,
+          size < 4 ? h("p", { class: "round-wait" }, "There aren't enough questions for this round yet.") : null,
+          h("div", { class: "page-actions" },
+            u.button("Back to the lot", { kind: "ghost", icon: "back", onClick: function () { app.go("lot"); } }),
+            start))));
+      u.focusEl(root.querySelector("h1"), { preventScroll: true });
+    }
+
+    function ask() {
+      u.clear(root);
+      var q = questions[index];
+      var next = u.button(index === questions.length - 1 ? "Finish" : "Next", { kind: "primary", after: "next", class: "btn-round-next", disabled: answers[index] === undefined });
+      var back = u.button("Back", { kind: "ghost", icon: "back", disabled: index === 0 });
+      quizView = UI.items.quiz(q.item, {
+        seed: seedBase + "/" + q.shift + "/" + q.item.id,
+        picked: answers[index],
+        onPick: function (value) {
+          answers[index] = value;
+          next.disabled = false;
+        }
+      });
+      next.addEventListener("click", function () {
+        if (answers[index] === undefined) return;
+        if (index < questions.length - 1) { index += 1; sound("page"); ask(); }
+        else finish();
+      });
+      back.addEventListener("click", function () { if (index > 0) { index -= 1; ask(); } });
+      var quit = u.button("Leave the round", { kind: "link", size: "sm", class: "btn-quit-round" });
+      quit.addEventListener("click", function () {
+        UI.dialogs.confirm({ title: "Leave the round?", message: "Your answers in this round won't be kept.", confirmLabel: "Leave", danger: true })
+          .then(function (yes) { if (yes) app.go("lot"); });
+      });
+      root.appendChild(h("div", { class: "page-narrow round-play" },
+        h("header", { class: "round-head" },
+          h("p", { class: "round-name" }, round.title),
+          h("p", { class: "round-count" }, "Question " + (index + 1) + " of " + questions.length),
+          u.progressBar(index / questions.length, "Round progress"), quit),
+        h("p", { class: "round-from" }, "From shift " + q.shift),
+        quizView.el,
+        h("div", { class: "round-nav" }, back, next)));
+      quizView.focus();
+    }
+
+    function finish() {
+      var score = 0;
+      questions.forEach(function (q, i) { if (UI.items.isCorrect(q.item, answers[i])) score += 1; });
+      var of = questions.length;
+      var save = FTT.Save;
+      var res = save && save.recordRound ? u.safe(function () { return save.recordRound(round.id, score, of); }, null) : null;
+      app.refreshChrome();
+      results(score, of, res || {});
+    }
+
+    function results(score, of, res) {
+      u.clear(root);
+      var pct = of ? Math.round((100 * score) / of) : 0;
+      var passed = of > 0 && score / of >= passMark - 1e-9;
+      var unlocked = feature && (res.unlocked || []).indexOf(feature.id) >= 0;
+      var p = u.profile();
+      var feats = FTT.Progress && p ? u.safe(function () { return FTT.Progress.features(p); }, []) : [];
+      var reviewList = h("ol", { class: "review-list" });
+      questions.forEach(function (q, i) {
+        reviewList.appendChild(h("li", null,
+          h("p", { class: "review-no" }, "Question " + (i + 1) + " · shift " + q.shift),
+          UI.items.review(q.item, answers[i], { seed: seedBase + "/" + q.shift + "/" + q.item.id })));
+      });
+      var art = unlocked ? UI.truck.render(p && p.truck, { features: feats, scene: true, highlight: feature.id, title: "Your truck", className: "round-truck" }) : null;
+      root.appendChild(h("div", { class: "page-narrow round-results" },
+        h("article", { class: "ticket round-score" + (passed ? " is-passed" : "") },
+          h("p", { class: "ticket-kicker" }, round.title),
+          h("h1", { class: "score-title" }, passed ? "Passed!" : "Not this time"),
+          h("p", { class: "score-big" }, h("span", { class: "score-num" }, score + " of " + of), h("span", { class: "score-pct" }, pct + "%")),
+          h("p", null, passed
+            ? (unlocked ? "The " + feature.name.toLowerCase() + " is yours: it's on your truck now." : "Well done — you scored " + Math.round(passMark * 100) + "% or more.")
+            : "You need " + Math.round(passMark * 100) + "% to pass. Review the answers below, then try again."),
+          res.isBest && res.best ? h("p", { class: "round-best" }, "A new best score!") : (typeof res.best === "number" ? h("p", { class: "round-best" }, "Your best: " + res.best + " of " + of + ".") : null),
+          art ? h("div", { class: "round-art" }, art) : null,
+          h("div", { class: "page-actions" },
+            u.button("Back to the lot", { kind: "ghost", icon: "lot", onClick: function () { app.go("lot"); } }),
+            u.button("Play again", { kind: "primary", icon: "replay", onClick: function () { app.go("round", { id: round.id }); } }))),
+        h("section", { class: "round-review", "aria-labelledby": "review-h" },
+          h("h2", { id: "review-h", class: "section-title" }, "Review your answers"),
+          reviewList)));
+      u.focusEl(root.querySelector("h1"), { preventScroll: true });
+      sound(passed ? "levelup" : "page");
+      if (unlocked) setTimeout(function () { sound("unlock"); }, 600);
+    }
+
+    intro();
+    return { el: root, title: round.title, focus: function () { u.focusEl(root.querySelector("h1"), { preventScroll: true }); } };
+  };
+
+  UI.rounds = { draw: draw };
+})(typeof window !== "undefined" ? window : globalThis);
