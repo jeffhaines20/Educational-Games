@@ -94,12 +94,28 @@ test("console: continuation lines, blank lines inside an expression, partial lin
   assert.deepStrictEqual(lines(res), [["input", "> x <- 1"], ["input", "> x"], ["out", "[1] 1"]], "a BOM and NUL characters are dropped");
 });
 
+/** What reaches this process's stdout (webR's worker logs there) while fn runs. */
+async function stdoutDuring(fn) {
+  const write = process.stdout.write;
+  let text = "";
+  process.stdout.write = function (chunk, ...rest) { text += String(chunk); return write.call(this, chunk, ...rest); };
+  try { await fn(); await new Promise((r) => setTimeout(r, 150)); } finally { process.stdout.write = write; }
+  return text;
+}
+
 test("setup is hidden; data files are written fresh; problems with them are reported for the content author", async () => {
-  let res = await R.run({ code: "ls()\nprices\nlist.files()\norders <- read.csv(\"truck_orders.csv\")\nnrow(orders)\ngetwd()",
-    setup: "prices <- c(8.5, 9, 4)\nprint(\"setup output is never shown\")", files: ["truck_orders.csv"] });
+  let res, after;
+  const leaked = await stdoutDuring(async () => {
+    res = await R.run({ code: "ls()\nprices\nlist.files()\norders <- read.csv(\"truck_orders.csv\")\nnrow(orders)\ngetwd()",
+      setup: "prices <- c(8.5, 9, 4)\nprint(\"setup output is never shown\")\ncat(\"nor this\")", files: ["truck_orders.csv"] });
+    await R.check({ code: "z <- 1", checks: [{ r: "{ print(\"from a check\"); cat(\"partial check\"); TRUE }" }] });
+    after = await R.run({ code: "1 + 1" });
+  });
   assert.deepStrictEqual(io(res), ["[1] \"prices\"", "[1] 8.5 9.0 4.0", "[1] \"truck_orders.csv\"", "[1] 300", "[1] \"/home/web_user\""]);
   assert.strictEqual(res.setupError, null);
   assert.strictEqual(res.transcript[0].text, "> ls()", "nothing from the setup shows");
+  assert.deepStrictEqual(lines(after), [["input", "> 1 + 1"], ["out", "[1] 2"]], "nothing from a check shows later");
+  assert.ok(!/never shown|nor this|check/.test(leaked), "hidden output reached stdout: " + JSON.stringify(leaked));
   res = await R.run({ code: "1 + 1", setup: "stop(\"bad setup\")", files: ["truck_orders.csv", "nope.csv", "../etc"] });
   assert.deepStrictEqual(io(res), ["[1] 2"]);
   assert.match(res.setupError, /^Missing data file: nope\.csv, \.\.\/etc; Setup failed: .*bad setup/);

@@ -69,7 +69,9 @@
  *   * Every run starts clean: the global environment emptied, graphics devices closed, sinks
  *     and options and the search path (detached packages attached again) and working
  *     directory put back, the home folder emptied and the data files written again, then the
- *     hidden setup (webR.evalRVoid), then the code. q() and quit() can't end R: with
+ *     hidden setup (webR.evalRVoid; what it prints is dropped), then the code. Messages and
+ *     warnings from the setup or a check's `r` still reach the JS console through webR (a
+ *     content bug to fix, never seen by the player). q() and quit() can't end R: with
  *     save = "no"/"yes" they return to the prompt silently (after the student's own .Last,
  *     if any); otherwise R asks "Save workspace image? [y/n/c]: ", which webR can't answer.
  *   * Unfinished code ("+ " after the last line) is closed with a line that is a syntax error
@@ -903,7 +905,8 @@
         kind = checkKind(c);
         try {
           if (kind === "r") {
-            outcomes[i] = await sess.ev("evalRBoolean", "base::isTRUE({\n" + String(c.r) + "\n})", {}, ms);
+            // Anything it prints goes to R's console streams and is dropped (see the setup).
+            outcomes[i] = await sess.ev("evalRBoolean", "base::isTRUE({\n" + String(c.r) + "\n})", { captureStreams: false }, ms);
           } else if (kind === "exists") {
             var names = asList(c.exists).map(cleanName);
             outcomes[i] = names.length > 0 && await sess.ev("evalRBoolean", existsCode(names), { env: sess.baseEnv }, ms);
@@ -967,11 +970,19 @@
         result.style = styleFrom(tokens, code);
         var setup = normaliseCode(spec.setup);
         if (/\S/.test(setup)) {
+          // What the setup prints goes to R's console streams, where nothing is listening (webR's
+          // own capture would log it to the JS console: the browser's, or a Node tool's stdout);
+          // the sync lets all of it, unfinished lines too, arrive before the code's first line.
           try {
-            await sess.ev("evalRVoid", setup, {}, ms);
+            await sess.ev("evalRVoid", setup, { captureStreams: false }, ms);
           } catch (e) {
             if (isTimeout(e) || sess.closed) throw e;
             result.setupError = (result.setupError ? result.setupError + "; " : "") + "Setup failed: " + errorText(e);
+          }
+          if (!(await sess.sync(ms))) {
+            var silent = new Error("R didn't answer");
+            silent.timeout = true;
+            throw silent;
           }
         }
         sess.startPlots();

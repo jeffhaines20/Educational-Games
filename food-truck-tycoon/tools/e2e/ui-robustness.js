@@ -23,8 +23,9 @@
  *   missing content    a shift file 404s: a quiet notice names it, its shifts show as missing,
  *                      the rest plays normally
  *   missing engine     save.js 404s: the "truck won't start" screen names it
- *   every item, 360 px every shift's idea board and every item render on a narrow phone with
- *                      no horizontal scroll (and no console errors)
+ *   every item, 360 px on a narrow touch phone: a till task opens on the task (no keyboard
+ *                      popping up), and every shift's idea board and every item render with no
+ *                      horizontal scroll (and no console errors)
  * Unexpected console errors fail a case. Answers come from the content, never from the page.
  */
 "use strict";
@@ -351,8 +352,18 @@ async function main() {
   });
 
   // -------------------------------------------------------------------------------------
-  await runCase("every item, 360 px", { viewport: { width: 360, height: 740 }, expectFailures: [L.EDITOR_URLS] }, async (game, page) => {
+  await runCase("every item, 360 px", {
+    viewport: { width: 360, height: 740 },
+    contextOptions: { isMobile: true, hasTouch: true },
+    expectFailures: [L.EDITOR_URLS]
+  }, async (game, page) => {
     await L.newGame(page, "Pat");
+    // A touch-first phone: opening a till task must not pop up the keyboard over the task.
+    await L.openAtItem(page, FIRST.id, firstOf(FIRST, "till"));
+    await page.waitForTimeout(100);
+    assert(await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches), "the phone is touch-first");
+    assert(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("item-prompt")),
+      "on a phone the till task opens on the task, not in the editor");
     const problems = [];
     const overflow = async (what) => {
       const over = await L.horizontalOverflow(page);

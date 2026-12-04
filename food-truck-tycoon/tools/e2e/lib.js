@@ -74,17 +74,19 @@ const SCREENS = ".screen-title, .screen-lot, .screen-fatal, .screen-shift, .scre
 
 /**
  * Open the game. options: { file, query, viewport, config (window.FTT_CONFIG), init (init script),
- * goto: false, blockStorage, reducedMotion, path, routes: [{ url, handler }], localWebR: false }
+ * goto: false, blockStorage, reducedMotion, path, routes: [{ url, handler }], localWebR: false,
+ * expectFailures: [RegExp] (blocked requests that may fail), ignoreErrors: [RegExp],
+ * contextOptions (more Playwright context options, e.g. { isMobile: true, hasTouch: true }) }
  * The query gets ?localWebR=1 added (unless localWebR: false or file: true).
  */
 async function openGame(options = {}) {
   const { server, port } = await startServer();
   const browser = await chromium.launch();
-  const context = await browser.newContext({
+  const context = await browser.newContext(Object.assign({
     viewport: options.viewport || { width: 1440, height: 900 },
     reducedMotion: options.reducedMotion ? "reduce" : "no-preference",
     acceptDownloads: true
-  });
+  }, options.contextOptions || {}));
   const page = await context.newPage();
   const errors = [];
   const allErrors = [];

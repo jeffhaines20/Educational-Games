@@ -114,7 +114,8 @@
         hints: ["The error line is vague. Which file does the warning say R tried to open?"],
         explain: [
           "When R can't open a file, the error only says `cannot open the connection`. The warning underneath names the file R looked for: here `truck_order.csv`, which doesn't exist.",
-          "Check the name letter by letter, and check that the file is in the folder `getwd()` shows."
+          "Check the name letter by letter, and check that the file is in the folder `getwd()` shows.",
+          { tip: "In RStudio the warning has one extra line, `In file(file, \"rt\") :`, just above the message. It names the function that gave the warning; the message itself is the same." }
         ]
       },
       {

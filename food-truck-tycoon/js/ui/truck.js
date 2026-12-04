@@ -575,7 +575,8 @@
       }
       return [
         rect(0, 24, 54, 5, { rx: 2, fill: "#8C5A2E" }), rect(2, 29, 4, 3, { fill: "#6E4422" }), rect(48, 29, 4, 3, { fill: "#6E4422" }),
-        jar(4, "#D8442E"), jar(21, "#F09A2B"), jar(38, "#E7C547")
+        // Mild, medium, hot (yellow, orange, red), left to right: the order shift 2.2 puts the levels in.
+        jar(4, "#E7C547"), jar(21, "#F09A2B"), jar(38, "#D8442E")
       ];
     },
     "ticket-printer": function () {
@@ -737,6 +738,9 @@
       ];
     }
   };
+
+  /** Tooltips for parts that aren't the feature itself. */
+  var PART_TITLES = { "spice-rack": "Spice rack: mild, medium, hot" };
 
   /** Each feature's parts: [{ slot, draw }]. Slots come from the body (or the shared table). */
   var PARTS = {
@@ -1006,7 +1010,7 @@
         var box = slotFor(body, part);
         if (!box || !DRAW[part]) return;
         var layer = windowParts[part] ? layers.window : (part === "best-seller" || part === "queue-timer" || part === "ticket-printer") ? layers.front : layers.side;
-        var titleText = f.name + (unlocked ? "" : f.shift ? " — unlocks in shift " + f.shift : " — unlocks with 80% in the " + (f.round === "inspection" ? "health inspection" : "food truck festival"));
+        var titleText = (unlocked && PART_TITLES[part]) || f.name + (unlocked ? "" : f.shift ? " — unlocks in shift " + f.shift : " — unlocks with 80% in the " + (f.round === "inspection" ? "health inspection" : "food truck festival"));
         if (unlocked) {
           var art = g({ transform: "translate(" + box.x + " " + box.y + ")" }, DRAW[part](t, p));
           var cls = "feat feat-" + f.id + (opts.highlight === f.id ? " feat-new" : "");

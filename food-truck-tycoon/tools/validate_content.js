@@ -51,7 +51,7 @@ const VOCAB = {
 };
 const ALWAYS = ["abs"];
 const OPERATOR_WEEK = { "'$'": 2, "LBB": 2, "PIPE": 3, "NS_GET": 1, "'?'": 1 };   // token → week introduced
-const FORBIDDEN_TOKENS = { FOR: "loops aren't taught (use whole-vector arithmetic or sapply())",
+const FORBIDDEN_TOKENS = { AND2: "use & (the course teaches &, | and !), not &&", OR2: "use | (the course teaches &, | and !), not ||", FOR: "loops aren't taught (use whole-vector arithmetic or sapply())",
   WHILE: "loops aren't taught", REPEAT: "loops aren't taught",
   EQ_ASSIGN: "use <- for assignment (= only names an argument)",
   RIGHT_ASSIGN: "use <- for assignment, never ->" };
@@ -83,7 +83,7 @@ const MONTHS = /\b(January|February|April|June|July|September|October|November|D
 const MONTH_WITH_DAY = /\b(\d{1,2}(st|nd|rd|th)?\s+(March|May|August)|(March|May|August)\s+\d{1,2}(st|nd|rd|th)?)\b/;
 const DATE_NUM = /\b(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4})\b/;
 const MAY_START = /(^|[.!?]\s+|\n)["“'(]?May\b/;
-const GROUP_WORK = /\b(partner|partners|pair up|in pairs|group work|work in groups|your group|with a classmate|team up)\b/i;
+const GROUP_WORK = /\b(partner|partners|pair up|(work|working|talk|discuss|do this|try this) in pairs|group work|work in groups|your group|with a classmate|team up)\b/i;
 
 function stripCode(text) { return String(text).replace(/`[^`]*`/g, " "); }
 
@@ -241,6 +241,7 @@ function codeRules(snippet, tokens, week, report) {
   // A comment line above every named function; no return() on a function's last line.
   lines.forEach((line, i) => {
     if (exempt.has(i + 1)) return;
+    if (/[^\x00-\x7F]/.test(line)) report(snippet.where + " line " + (i + 1), "keep R code ASCII (no curly quotes, dashes or currency signs)");
     if (/<-\s*function\s*\(/.test(line)) {
       let j = i - 1;
       while (j >= 0 && !lines[j].trim()) j--;

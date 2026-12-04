@@ -543,9 +543,11 @@ async function main() {
     await expectItem(page, items[1].id);
     await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains("item-prompt"));
     // A till task opens with the cursor in the script; Ctrl+Enter runs it; Esc then Tab leaves.
-    await L.openAtItem(page, SHIFT, idx(byType("till")[0].id));
+    const tillItem = await L.openAtItem(page, SHIFT, idx(byType("till")[0].id));
     await page.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".editor-shell"));
     assert(await L.waitForR(page), "R is ready");
+    await L.setCode(page, tillItem.solution);
+    assert((await active()).inEditor, "the cursor is still in the script");
     await page.keyboard.press("Control+Enter");
     await L.waitIdle(page);
     await page.waitForSelector(".item-stage .console-body .c-in");
