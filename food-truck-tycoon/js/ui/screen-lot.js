@@ -55,19 +55,35 @@
     var next = prog(function (p) { return p.nextShift(profile); }, null);
     var name = (profile && profile.name) || "";
 
-    // The truck, large, on its street.
-    var truckSvg = T.render(profile.truck, { features: feats, scene: true, locked: true, labels: true, title: (profile.truck && profile.truck.name) || "Your truck", className: "lot-truck-svg" });
+    // The truck, large, on its street, with a dashed outline where the next shift's feature goes.
+    var nextFeature = next ? u.featureFor(next.id) : null;
+    var outline = nextFeature && feats.indexOf(nextFeature.id) < 0 ? [nextFeature.id] : [];
+    var truckSvg = T.render(profile.truck, { features: feats, scene: true, locked: outline, labels: true, title: (profile.truck && profile.truck.name) || "Your truck", className: "lot-truck-svg" });
 
     // Player card.
     var nextBtn;
+    function bigButton(label, sub, onClick) {
+      return h("button", { type: "button", class: "btn btn-primary btn-lg btn-next-shift", on: { click: onClick } },
+        u.icon("next", { className: "btn-icon" }),
+        h("span", { class: "btn-label" }, h("span", { class: "ns-label" }, label), h("span", { class: "ns-title" }, sub || "")));
+    }
     if (next) {
       var st = state(profile, next.id);
-      var label = st === "in-progress" ? "Carry on: shift " + next.id : st === "done" ? "Replay shift " + next.id : "Next shift: " + next.id;
-      nextBtn = h("button", { type: "button", class: "btn btn-primary btn-lg btn-next-shift", on: { click: function () { openShift(app, next.id); } } },
-        u.icon("next", { className: "btn-icon" }),
-        h("span", { class: "btn-label" }, h("span", { class: "ns-label" }, label), h("span", { class: "ns-title" }, next.title || "")));
+      var rec = u.shiftRecord(next.id);
+      var label = rec && rec.current ? "Carry on: shift " + next.id : st === "done" ? "Replay shift " + next.id : "Next shift: " + next.id;
+      nextBtn = bigButton(label, next.title, function () { openShift(app, next.id); });
     } else {
-      nextBtn = u.button("No shifts available yet", { kind: "primary", size: "lg", disabled: true });
+      // Every shift that's here is done: point to a practice round that can be played.
+      var rounds = (FTT.content && Array.isArray(FTT.content.ROUNDS)) ? FTT.content.ROUNDS : [];
+      var playable = rounds.filter(function (r) { return roundPool(r.id).length >= 4; });
+      var unpassed = playable.filter(function (r) {
+        var rr = profile.rounds && profile.rounds[r.id];
+        return !(rr && rr.of && rr.best / rr.of >= (typeof r.pass === "number" ? r.pass : 0.8) - 1e-9);
+      });
+      var pickRound = unpassed[0] || playable[0] || null;
+      nextBtn = pickRound
+        ? bigButton("Practice round", pickRound.title, function () { app.go("round", { id: pickRound.id }); })
+        : u.button(overall.done ? "Every shift is done" : "No shifts available yet", { kind: "primary", size: "lg", disabled: true });
     }
     var levelBar = null;
     if (level.next) {
@@ -157,14 +173,14 @@
       var feature = (FTT.content && FTT.content.feature) ? u.safe(function () { return FTT.content.feature(r.feature); }, null) : null;
       var ready = size >= 4;
       var best = rec.plays ? "Best: " + rec.best + " of " + rec.of + " (" + (rec.of ? Math.round(100 * rec.best / rec.of) : 0) + "%)" : "Not tried yet";
-      roundRow.appendChild(h("article", { class: "round-card round-" + r.id + (rec.passed ? " is-passed" : "") },
+      roundRow.appendChild(h("article", { class: "round-card round-" + r.id + (rec.passed ? " is-passed" : ""), "data-round": r.id },
         h("span", { class: "round-icon", "aria-hidden": "true" }, u.icon(r.id === "inspection" ? "inspection" : "festival")),
         h("div", { class: "round-text" },
           h("h3", null, r.title),
           h("p", { class: "round-sub" }, r.subtitle + " · " + (size || r.count) + " questions"),
           h("p", { class: "round-best" }, best, rec.passed ? h("span", { class: "passed-tag" }, u.icon("correct"), h("span", null, "Passed")) : null),
           feature ? h("p", { class: "round-prize" }, rec.passed ? "Won: " : "Prize: ", feature.name) : null),
-        ready ? u.button(rec.plays ? "Play again" : "Start", { kind: rec.passed ? "ghost" : "secondary", icon: "next", onClick: function () { app.go("round", { id: r.id }); } })
+        ready ? u.button(rec.plays ? "Play again" : "Start", { kind: rec.passed ? "ghost" : "secondary", icon: "next", class: "btn-round-start", ariaLabel: (rec.plays ? "Play again: " : "Start: ") + r.title, onClick: function () { app.go("round", { id: r.id }); } })
           : h("p", { class: "round-wait" }, "Not enough questions yet.")));
     });
     roundsEl.appendChild(roundRow);

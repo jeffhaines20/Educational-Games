@@ -7,7 +7,7 @@
  *   const game = await L.openGame({ query: "?hints=off", viewport: { width: 390, height: 844 } });
  *   await L.newGame(game.page, "Sam");                                // title → name → setup → intro → lot
  *   await L.openShift(game.page, "2.3");
- *   await L.answerItem(game.page, item);                              // answers derived from the content
+ *   await L.solveItem(game.page, item);                               // answers derived from the content
  *   await game.close();
  *
  * Answers come from the content itself (tools/validate_content.js → loadContent()), so the
@@ -329,6 +329,56 @@ async function recordShifts(page, ids, stars = 3) {
   }, { list: ids, st: stars });
 }
 
+/** Jump straight to item `index` of a shift (through the save, as if the player had got there). */
+async function openAtItem(page, shiftId, index, salt = 7) {
+  const s = content().shift(shiftId);
+  await page.evaluate(({ id, i, k }) => FTT.Save.saveShiftProgress(id, { v: 1, phase: "items", item: i, strikes: 0, hints: 0, takings: 0, salt: k, answers: [] }), { id: shiftId, i: index, k: salt });
+  await page.evaluate((id) => FTT.UI.app.go("shift", { id }), shiftId);
+  await page.waitForSelector('.item-stage .item[data-item="' + s.items[index].id + '"]', { timeout: 10000 });
+  return s.items[index];
+}
+
+/** URLs R is loaded from (dev server and the CDNs), and the CDN the code editor comes from. */
+const WEBR_URLS = /\/webr\/|cdn\.jsdelivr\.net\/npm\/webr@|webr\.r-wasm\.org/;
+const EDITOR_URLS = /cdnjs\.cloudflare\.com/;
+
+/** openGame() routes that make these URLs unreachable (as if the network were down). */
+function blockRoutes(...patterns) {
+  return patterns.map((re) => ({ url: re, handler: (route) => route.abort("internetdisconnected") }));
+}
+
+/**
+ * An init script that puts a SCORM 1.2 LMS API on the page (window.API), with its data in
+ * window.__lms ({ data, commits, finished }) and kept in sessionStorage across reloads.
+ */
+function scormMockScript(learner = { id: "learner-001", name: "Okafor, Ada" }) {
+  return `(() => {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem("__mockLMS") || "null"); } catch (e) { saved = null; }
+    const lms = saved || { data: {
+      "cmi.core.student_id": ${JSON.stringify(learner.id)},
+      "cmi.core.student_name": ${JSON.stringify(learner.name)},
+      "cmi.core.lesson_status": "not attempted", "cmi.core.entry": "ab-initio", "cmi.suspend_data": ""
+    }, commits: 0, finished: false, launches: 0 };
+    if (saved && lms.data["cmi.core.exit"] === "suspend") lms.data["cmi.core.entry"] = "resume";
+    lms.launches += 1;
+    lms.finished = false;
+    const keep = () => { try { sessionStorage.setItem("__mockLMS", JSON.stringify(lms)); } catch (e) { /* ignore */ } };
+    keep();
+    window.__lms = lms;
+    window.API = {
+      LMSInitialize: () => "true",
+      LMSGetValue: (k) => (Object.prototype.hasOwnProperty.call(lms.data, k) ? lms.data[k] : ""),
+      LMSSetValue: (k, v) => { lms.data[k] = String(v); keep(); return "true"; },
+      LMSCommit: () => { lms.commits += 1; keep(); return "true"; },
+      LMSFinish: () => { lms.finished = true; keep(); return "true"; },
+      LMSGetLastError: () => "0",
+      LMSGetErrorString: () => "No error",
+      LMSGetDiagnostic: () => ""
+    };
+  })();`;
+}
+
 /** Horizontal overflow of the page (0 = none). */
 async function horizontalOverflow(page) {
   return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth);
@@ -337,5 +387,6 @@ async function horizontalOverflow(page) {
 module.exports = {
   GAME, content, hasLocalWebR, openGame, startServer, missingContentFiles, isMissingOptionalFile,
   waitForModalGone, newGame, openShift, startShift, currentItem, pick, pickCorrect, freshWrongValue,
-  setCode, getCode, waitForR, waitIdle, solveItem, next, playShift, recordShifts, horizontalOverflow, SCREENS
+  setCode, getCode, waitForR, waitIdle, solveItem, next, playShift, recordShifts, horizontalOverflow, SCREENS,
+  openAtItem, WEBR_URLS, EDITOR_URLS, blockRoutes, scormMockScript
 };

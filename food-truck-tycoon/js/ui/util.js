@@ -256,6 +256,12 @@
   }
 
   /** Scroll an element into view (smoothly unless motion is reduced). */
+  /** True on a touch-first device (no hover, coarse pointer): focusing a text field there
+   *  would pop up the on-screen keyboard. */
+  function touchFirst() {
+    try { return !!(global.matchMedia && global.matchMedia("(hover: none) and (pointer: coarse)").matches); } catch (e) { return false; }
+  }
+
   function scrollIntoView(el, block) {
     if (!el || !el.scrollIntoView) return;
     try { el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: block || "start" }); } catch (err) { el.scrollIntoView(); }
@@ -487,6 +493,7 @@
     focusEl: focusEl,
     reducedMotion: reducedMotion,
     scrollIntoView: scrollIntoView,
+    touchFirst: touchFirst,
     copyText: copyText,
     downloadText: downloadText,
     isFramed: isFramed,

@@ -117,7 +117,7 @@
         UI.dialogs.confirm({ title: "Leave the round?", message: "Your answers in this round won't be kept.", confirmLabel: "Leave", danger: true })
           .then(function (yes) { if (yes) app.go("lot"); });
       });
-      root.appendChild(h("div", { class: "page-narrow round-play" },
+      root.appendChild(h("div", { class: "page-narrow round-play", "data-shift": q.shift, "data-item": q.item.id },
         h("header", { class: "round-head" },
           h("p", { class: "round-name" }, round.title),
           h("p", { class: "round-count" }, "Question " + (index + 1) + " of " + questions.length),
@@ -146,11 +146,24 @@
       var p = u.profile();
       var feats = FTT.Progress && p ? u.safe(function () { return FTT.Progress.features(p); }, []) : [];
       var reviewList = h("ol", { class: "review-list" });
+      var wrongCount = 0;
       questions.forEach(function (q, i) {
-        reviewList.appendChild(h("li", null,
+        var right = UI.items.isCorrect(q.item, answers[i]);
+        if (!right) wrongCount += 1;
+        reviewList.appendChild(h("li", { class: right ? "is-right" : "is-wrong" },
           h("p", { class: "review-no" }, "Question " + (i + 1) + " · shift " + q.shift),
           UI.items.review(q.item, answers[i], { seed: seedBase + "/" + q.shift + "/" + q.item.id })));
       });
+      // With a long review, let the player look at just the answers they missed.
+      var filter = null;
+      if (wrongCount > 0 && wrongCount < questions.length) {
+        var box = h("input", { type: "checkbox", id: "review-only-wrong", class: "review-filter-input" });
+        box.addEventListener("change", function () {
+          reviewList.classList.toggle("only-wrong", box.checked);
+          u.announce(box.checked ? "Showing the " + u.plural(wrongCount, "question") + " you missed." : "Showing every question.");
+        });
+        filter = h("p", { class: "review-filter" }, box, h("label", { for: "review-only-wrong" }, "Only show the " + u.plural(wrongCount, "question") + " I missed"));
+      }
       var art = unlocked ? UI.truck.render(p && p.truck, { features: feats, scene: true, highlight: feature.id, title: "Your truck", className: "round-truck" }) : null;
       root.appendChild(h("div", { class: "page-narrow round-results" },
         h("article", { class: "ticket round-score" + (passed ? " is-passed" : "") },
@@ -167,6 +180,7 @@
             u.button("Play again", { kind: "primary", icon: "replay", onClick: function () { app.go("round", { id: round.id }); } }))),
         h("section", { class: "round-review", "aria-labelledby": "review-h" },
           h("h2", { id: "review-h", class: "section-title" }, "Review your answers"),
+          filter,
           reviewList)));
       u.focusEl(root.querySelector("h1"), { preventScroll: true });
       sound(passed ? "levelup" : "page");

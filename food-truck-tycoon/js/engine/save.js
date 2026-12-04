@@ -112,9 +112,10 @@
  *     wrapping quotes and a trailing full stop are ignored when a code is pasted.
  *   * SCORM mode (an LMS API was found): one profile, no slots. On the first launch it is
  *     created with the learner's name from the LMS. The packed profile (times in minutes)
- *     lives in cmi.suspend_data, always ≤ 4000 characters (all 16 shifts done, both rounds and
- *     a shift in progress take well under 1 KB); if a profile ever grew past that, optional
- *     details are dropped in a fixed order (dates, play counts, seen flags, in-progress states
+ *     lives in cmi.suspend_data, always ≤ 4000 characters (all 16 shifts done, both rounds,
+ *     every truck extra and ten seen flags take about 0.7 KB, plus about 0.6 KB for a typical
+ *     shift in progress and 1.4 KB at most for a 9-item one); if a profile ever grew past that,
+ *     optional details are dropped in a fixed order (dates, play counts, seen flags, in-progress states
  *     except the latest, the latest one, unfinished records, extras) — a finished shift is
  *     never dropped. A copy is kept in localStorage by learner id (with the drafts); on
  *     launch the two are merged (best of each shift; the LMS wins for name, truck and
@@ -1391,10 +1392,11 @@
     return true;
   }
 
-  function writeActive() {
+  /** Store the active profile; keepTime: leave updatedAt alone (drafts, see saveDraft). */
+  function writeActive(keepTime) {
     if (!active) return false;
     syncActive();
-    active.profile.updatedAt = nowISO();
+    if (!keepTime) active.profile.updatedAt = nowISO();
     var ok;
     try {
       ok = writeKey(activeKey(), JSON.stringify(active.profile));
@@ -2037,7 +2039,9 @@
       while (keys.length >= MAX_DRAFTS) delete drafts[keys.shift()];
       drafts[key] = clean;
     }
-    writeActive();
+    // A draft is not progress: updatedAt (which is packed into suspend_data) stays as it is,
+    // so typing code never causes LMS traffic.
+    writeActive(true);
     notify("draft", null);
     checkStatus();
     return true;

@@ -30,9 +30,9 @@
     return true;
   }
 
-  function toggle(label, help, checked, onChange) {
+  function toggle(label, help, checked, onChange, key) {
     var id = u.uid("set");
-    var input = h("input", { type: "checkbox", id: id, class: "switch-input", role: "switch", checked: !!checked, "aria-describedby": help ? id + "-help" : null });
+    var input = h("input", { type: "checkbox", id: id, class: "switch-input", role: "switch", checked: !!checked, "aria-describedby": help ? id + "-help" : null, "data-setting": key || null });
     input.addEventListener("change", function () { onChange(input.checked); });
     return h("div", { class: "setting setting-toggle" },
       input,
@@ -51,10 +51,10 @@
     body.appendChild(toggle("Sound effects", "Short, quiet sounds for right answers and takings.", UI.sound ? UI.sound.isEnabled() : s.sound, function (on) {
       if (a) a.setSetting("sound", on);
       if (on && UI.sound) UI.sound.play("click");
-    }));
+    }, "sound"));
     body.appendChild(toggle("Reduce motion", "Turns off the animations.", s.reduceMotion || (a && a.motionForced()), function (on) {
       if (a) a.setSetting("reduceMotion", on);
-    }));
+    }, "reduceMotion"));
 
     body.appendChild(h("h3", { class: "settings-head" }, "Reading and typing"));
     var sizes = [["sm", "Small"], ["md", "Medium"], ["lg", "Large"], ["xl", "Extra large"]];
@@ -63,7 +63,7 @@
     var row = h("div", { class: "segmented" });
     sizes.forEach(function (pair) {
       var id = u.uid("size");
-      var input = h("input", { type: "radio", name: sizeName, id: id, value: pair[0], checked: (s.textSize || "md") === pair[0], class: "seg-input" });
+      var input = h("input", { type: "radio", name: sizeName, id: id, value: pair[0], checked: (s.textSize || "md") === pair[0], class: "seg-input", "data-setting": "textSize" });
       input.addEventListener("change", function () { if (input.checked && a) a.setSetting("textSize", pair[0]); });
       row.appendChild(input);
       row.appendChild(h("label", { for: id, class: "seg-label" }, pair[1]));
@@ -72,13 +72,13 @@
     body.appendChild(sizeGroup);
     body.appendChild(toggle("Plain text editor", "A simple text box for code instead of the colourful editor (good with screen readers). Applies to the next till task you open.", s.plainEditor || (FTT.config && FTT.config.codeEditor === "plain"), function (on) {
       if (a) a.setSetting("plainEditor", on);
-    }));
+    }, "plainEditor"));
 
     var profile = u.profile();
     if (profile) {
       body.appendChild(h("h3", { class: "settings-head" }, "Player"));
       var nameEl = h("strong", { class: "player-name" }, profile.name || "");
-      var rename = u.button("Rename", { kind: "ghost", size: "sm", icon: "rename" });
+      var rename = u.button("Rename", { kind: "ghost", size: "sm", icon: "rename", class: "btn-rename" });
       rename.addEventListener("click", function () {
         d.prompt({ title: "Rename player", label: "Your name", value: profile.name || "", maxLength: 40, selectAll: true, confirmLabel: "Save",
           clean: function (v) { return u.cleanName(v, 40); },
@@ -93,7 +93,7 @@
       var playerRow = h("div", { class: "setting setting-player" }, h("span", null, "Playing as "), nameEl, rename);
       body.appendChild(playerRow);
       if (!isScorm()) {
-        body.appendChild(h("div", { class: "setting" }, u.button("Switch player or save slot", { kind: "ghost", size: "sm", icon: "slots", onClick: function () {
+        body.appendChild(h("div", { class: "setting" }, u.button("Switch player or save slot", { kind: "ghost", size: "sm", icon: "slots", class: "btn-switch-player", onClick: function () {
           d.closeAll();
           if (a) a.go("slots", { mode: "switch" });
         } })));
@@ -101,8 +101,8 @@
       body.appendChild(h("h3", { class: "settings-head" }, "Save code"));
       body.appendChild(h("p", { class: "setting-help" }, "A save code holds your whole game. Keep it somewhere safe to move to another computer or browser."));
       var codeRow = h("div", { class: "setting setting-buttons" },
-        u.button("Get my save code", { kind: "ghost", size: "sm", icon: "exportSave", onClick: function () { saveCode(); } }));
-      if (canImport()) codeRow.appendChild(u.button("Use a save code", { kind: "ghost", size: "sm", icon: "importSave", onClick: function () { importCode(function () { d.closeAll(); if (a) a.go("lot"); }); } }));
+        u.button("Get my save code", { kind: "ghost", size: "sm", icon: "exportSave", class: "btn-save-code", onClick: function () { saveCode(); } }));
+      if (canImport()) codeRow.appendChild(u.button("Use a save code", { kind: "ghost", size: "sm", icon: "importSave", class: "btn-use-code", onClick: function () { importCode(function () { d.closeAll(); if (a) a.go("lot"); }); } }));
       body.appendChild(codeRow);
     }
 

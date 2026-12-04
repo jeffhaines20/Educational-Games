@@ -72,7 +72,7 @@
     function radioGroup(kind, label, list, render) {
       var name = groupId + "-" + kind;
       var items = list.filter(function (x) { return showGarage || !x.garage || truck[kind] === x.id; });
-      var fieldset = h("fieldset", { class: "cz-field cz-group cz-" + kind },
+      var fieldset = h("fieldset", { class: "cz-field cz-group cz-group-" + kind },
         h("legend", { class: "cz-label" }, label));
       var row = h("div", { class: "cz-options" });
       items.forEach(function (x) {

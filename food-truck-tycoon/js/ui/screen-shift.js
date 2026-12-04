@@ -150,6 +150,16 @@
       view = null;
     }
 
+    /** After Start, Next or Close: if the new content starts above the window, scroll up to it. */
+    function revealStage() {
+      u.safe(function () {
+        var top = stage.getBoundingClientRect().top - (bar.offsetHeight || 0) - 8;
+        if (top >= 0) return;
+        var y = Math.max(0, (global.pageYOffset || 0) + top);
+        global.scrollTo({ top: y, behavior: u.reducedMotion() ? "auto" : "smooth" });
+      });
+    }
+
     // ---- Phase 1: the situation and today's idea --------------------------------------
     function showIntro(focus) {
       destroyView();
@@ -232,7 +242,10 @@
         }
       });
       stage.appendChild(h("div", { class: "item-stage" }, counter, view.el, nav));
-      if (focus !== false) setTimeout(function () { if (view) view.focus(); }, 30);
+      if (focus !== false) {
+        revealStage();
+        setTimeout(function () { if (view) view.focus(); }, 30);
+      }
     }
 
     function showGain(outcome, item, el, quiet) {
@@ -330,6 +343,7 @@
         buttons);
       stage.appendChild(h("div", { class: "shift-close" + (isNew ? " has-new" : "") }, h("div", { class: "close-truck" }, truckSvg), card));
       u.announce("Shift " + shift.id + " closed. " + stars + " of 3 stars, " + u.money(t.takings) + " taken." + (isNew ? " New on your truck: " + feature.name + "." : ""));
+      revealStage();
       u.focusEl(card.querySelector("h1"), { preventScroll: true });
 
       // Celebrate (skippable: everything is already on screen; reduced motion skips it).
@@ -373,7 +387,9 @@
         else u.focusEl(stage.querySelector("h1") || stage, { preventScroll: true });
       },
       shown: function () {
-        if (resumed && current.phase === "items" && UI.dialogs) UI.dialogs.toast("Welcome back: carrying on from " + (current.item + 1) + " of " + items.length + ".", { kind: "info", icon: "replay" });
+        // An editor built before the screen was on the page needs to measure itself again.
+        if (current.phase === "items" && view && view.refresh) view.refresh();
+        if (resumed && current.phase === "items" && UI.dialogs) UI.dialogs.toast("Welcome back: carrying on from " + (current.item + 1) + " of " + items.length + ".", { kind: "info", icon: "replay", screen: true });
       },
       destroy: function () { destroyView(); }
     };

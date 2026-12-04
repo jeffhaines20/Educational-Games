@@ -7,6 +7,331 @@
   "use strict";
 
   // ---------------------------------------------------------------------------------------
+  // 2.1 The lunch rush — vectors that lie
+  // ---------------------------------------------------------------------------------------
+  FTT.defineShift({
+    id: "2.1", week: 2, order: 1,
+    title: "The lunch rush",
+    story: "The lunch rush hits, and order tickets pour out of the new printer. In a rush, Rosa warns, vectors can lie: R sometimes hands you a wrong answer without stopping.",
+    idea: {
+      title: "When two vectors differ in length, R recycles the shorter one",
+      body: [
+        "Arithmetic on two vectors works value by value: first with first, second with second. If one vector is shorter, R **recycles** it, starting again from its first value. `order_totals + 1` is recycling too: the single 1 is reused for every ticket.",
+        "When the longer length isn't a multiple of the shorter one, R prints a **warning**. A warning doesn't stop the script: the next lines run on, using the odd answer. Only an **error** stops it.",
+        { warn: "Read every warning. It's often the only sign that an answer is wrong." }
+      ],
+      examples: [
+        { code: "order_totals <- c(11.5, 9, 14.25, 8)\norder_totals + 1\nc(1, 2, 3, 4) + c(10, 20)" }
+      ]
+    },
+    newToday: ["ifelse()", "any()", "all()", "as.numeric()"],
+    items: [
+      {
+        id: "q1", type: "choice", kind: "predict",
+        prompt: "Tickets 2 and 4 are take-away, which adds 50 cents for the box. What does the second line print?",
+        code: "order_totals <- c(11.5, 9, 14.25, 8)\norder_totals + c(0, 0.5)",
+        options: [
+          { text: "[1] 11.5  9.5", why: "R doesn't stop when the shorter vector runs out: it starts it again, so all four tickets get an answer." },
+          { text: "[1] 11.50  9.50 14.25  8.00", why: "That uses `c(0, 0.5)` once and then adds nothing. R recycles it, so ticket 4 gets the 50 cents too." },
+          { text: "[1] 12.00  9.50 14.75  8.50", why: "That adds 50 cents to every ticket. The 0 in `c(0, 0.5)` means tickets 1 and 3 get nothing." },
+          { text: "[1] 11.50  9.50 14.25  8.50", correct: true, why: "Yes: `c(0, 0.5)` is recycled to `0, 0.5, 0, 0.5`, so tickets 2 and 4 each gain 50 cents." }
+        ],
+        hints: ["Write `c(0, 0.5)` out again and again until it's as long as the four tickets."],
+        explain: "R recycles the shorter vector from its start: `c(0, 0.5)` becomes `0, 0.5, 0, 0.5`. Four divides by two, so there's no warning, and here it's exactly what Rosa wanted."
+      },
+      {
+        id: "q2", type: "choice", kind: "predict",
+        prompt: "What do the last two lines print?",
+        code: "order_totals <- c(11.5, 9, 14.25, 8)\nany(order_totals > 14)\nall(order_totals > 8)",
+        options: [
+          { text: "[1] TRUE\n[1] TRUE", why: "Look at the last ticket: 8 is not *more than* 8, so not every total passes." },
+          { text: "[1] FALSE FALSE  TRUE FALSE\n[1]  TRUE  TRUE  TRUE FALSE", why: "Those are the two comparisons on their own. `any()` and `all()` boil each one down to a single answer." },
+          { text: "[1] TRUE\n[1] FALSE", correct: true, why: "Yes: one total, 14.25, is over 14, so `any()` is `TRUE`. But 8 is not more than 8, so `all()` is `FALSE`." },
+          { text: "[1] FALSE\n[1] TRUE", why: "That's the wrong way round: one total is over 14, and one isn't more than 8." }
+        ],
+        hints: ["`any()` asks *is at least one `TRUE`?* and `all()` asks *is every one `TRUE`?* Check the last ticket carefully."],
+        explain: "`any()` and `all()` turn a whole vector of `TRUE` and `FALSE` into one answer, which is just what `if` needs. Watch the edges: `>` means *more than*, so `8 > 8` is `FALSE`. Use `>=` for *at least*."
+      },
+      {
+        id: "q3", type: "choice", kind: "message",
+        prompt: "Rosa wants a shout when a big order comes in. Why did R stop?",
+        code: "order_totals <- c(11.5, 9, 14.25, 8)\nif (order_totals > 12) cat(\"Big order!\\n\")",
+        breaks: { line: 2, fix: "if (any(order_totals > 12)) cat(\"Big order!\\n\")" },
+        options: [
+          { text: "`cat()` can't print an exclamation mark inside its quotes", why: "It can: `cat()` prints any text. R stopped before `cat()` ran." },
+          { text: "`if` needs one `TRUE` or `FALSE`, but it got four", correct: true, why: "Yes: `order_totals > 12` gives one answer per ticket, and `if` can only make one decision." },
+          { text: "One of the four order totals is missing", why: "All four totals are there. A missing value gives a different message: `missing value where TRUE/FALSE needed`." },
+          { text: "12 should be written as 12.00", why: "12 and 12.00 are the same number to R." }
+        ],
+        hints: ["How many `TRUE` or `FALSE` values does `order_totals > 12` give?"],
+        explain: [
+          "`if` makes one decision, so its condition must be a single `TRUE` or `FALSE`. For one decision about the whole vector, wrap the condition in `any()` or `all()`.",
+          "For one decision per ticket, use `ifelse()` instead: it gives back one answer for every value."
+        ]
+      },
+      {
+        id: "till-1", type: "till",
+        prompt: [
+          "The printer marks each ticket for the kitchen: `\"big\"` if its total is over 12 dollars, `\"small\"` if not.",
+          "`if` makes only one decision, but `ifelse()` makes one for every value. Store the labels in `sizes`."
+        ],
+        setup: "order_totals <- c(11.5, 9, 14.25, 8, 13)",
+        starter: "# One label per ticket\nsizes <- ___\nsizes",
+        checks: [
+          { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
+          { exists: "sizes", fail: "Store the labels in `sizes`." },
+          { r: "identical(sizes, c(\"small\", \"small\", \"big\", \"small\", \"big\"))", fail: "Not quite: each total over 12 should be `\"big\"`, and the rest `\"small\"`." },
+          { uses: ["ifelse"], fail: "Use `ifelse()` for this one." },
+          { output: "[1] \"small\" \"small\" \"big\"   \"small\" \"big\"", fail: "Keep the last line, so the labels print." }
+        ],
+        solution: "# One label per ticket\nsizes <- ifelse(order_totals > 12, \"big\", \"small\")\nsizes",
+        hints: [
+          "`ifelse()` takes three things: a condition, the answer where it's `TRUE`, and the answer where it's `FALSE`.",
+          "The condition is `order_totals > 12`."
+        ],
+        explain: [
+          "`ifelse(order_totals > 12, \"big\", \"small\")` checks every ticket and gives back one label each: five tickets, five labels.",
+          "Use `if` for one decision, such as whether to print a message, and `ifelse()` for a decision about every value."
+        ]
+      },
+      {
+        id: "q4", type: "truefalse",
+        statement: "The second line prints `[1] 4`: R turns the text `\"3\"` into a number for you.",
+        code: "tickets_waiting <- \"3\"\ntickets_waiting + 1",
+        breaks: { line: 2, fix: "as.numeric(tickets_waiting) + 1" },
+        answer: false,
+        why: "R stops with `non-numeric argument to binary operator`: it won't do arithmetic on text. `as.numeric()` turns the text into a number first.",
+        hints: ["With quotes around it, is `\"3\"` a number or text?"],
+        explain: [
+          "Arithmetic on text is an **error**: the script stops right there. Recycling only gives a warning, and the script carries on.",
+          "`as.numeric(tickets_waiting)` gives the number 3, and then `+ 1` gives 4."
+        ]
+      },
+      {
+        id: "q5", type: "choice", kind: "predict",
+        prompt: "Rosa rounds three tips to whole dollars. What does this print?",
+        code: "round(c(1.5, 2.5, 3.5))",
+        options: [
+          { text: "[1] 2 3 4", why: "That's rounding as taught at school, where a half always goes up. R sends an exact half to the even neighbour." },
+          { text: "[1] 1 2 3", why: "That's always rounding down. R rounds to the nearest whole number, and an exact half goes to the even one." },
+          { text: "[1] 2 2 4", correct: true, why: "Yes: R rounds an exact half to the **even** neighbour, so 1.5 and 2.5 both become 2, and 3.5 becomes 4." },
+          { text: "[1] 1.5 2.5 3.5", why: "With no `digits =`, `round()` rounds to whole numbers, so every value changes." }
+        ],
+        hints: ["R's rule for an exact half: go to the nearest **even** number."],
+        explain: [
+          "`round(2.5)` is 2, not 3. R rounds an exact half to the even neighbour, so halves don't all push totals upwards.",
+          "When you report money, use `sprintf(\"%.2f\", x)`, which always shows two decimal places."
+        ]
+      },
+      {
+        id: "q6", type: "choice", kind: "message",
+        prompt: "Rosa wanted the average ticket. Why did R stop?",
+        code: "order_totals <- c(11.5, 9, 14.25, 8)\nmean[order_totals]",
+        breaks: { line: 2, fix: "mean(order_totals)" },
+        options: [
+          { text: "`order_totals` is empty, so there's nothing to average", why: "It holds four totals. The problem is the kind of brackets." },
+          { text: "`mean()` can't average numbers with decimal places", why: "It averages any numbers: `mean(order_totals)` gives 10.6875." },
+          { text: "`order_totals` should be written in quotes", why: "Quotes would turn it into text, which can't be averaged. The problem is the brackets." },
+          { text: "`mean` needs round brackets, not square ones", correct: true, why: "Yes: `mean[...]` tries to pick values out of `mean` itself, but `mean` is a function, not a vector. Round brackets call it." }
+        ],
+        hints: ["Compare the brackets after `mean` with the brackets you use for `sum()` or `c()`."],
+        explain: [
+          "*Closure* is R's word for a function, and *not subsettable* means you can't pick values out of it. So `object of type 'closure' is not subsettable` means square brackets were used on a function's name.",
+          "Round brackets call a function: `mean(order_totals)`. Square brackets pick values out of a vector: `order_totals[1]`."
+        ]
+      },
+      {
+        id: "bug", type: "bug",
+        story: "Barry sold 12 burgers, 20 hot dogs, 8 fries and 15 drinks at lunch. His script printed a warning but finished, so he ignored it. Which line is quietly wrong?",
+        code: "# Burger, hot dog, fries, drink\nbus_prices <- c(9, 7.5, 4, 3)\nbus_sold <- c(12, 20, 8)\nbus_takings <- sum(bus_prices * bus_sold)\ncat(\"Lunch takings:\", bus_takings, \"\\n\")",
+        broken: 3,
+        fixes: [
+          { text: "bus_sold <- c(12, 20, 8, 12)", why: "That's exactly what recycling did behind Barry's back: it reused the burger count, 12, for the drinks." },
+          { text: "bus_sold <- c(15, 12, 20, 8)", why: "Four counts, but in the wrong order: they must line up with the prices, burger first and drink last." },
+          { text: "bus_sold <- c(12, 20, 8, 15)", correct: true, why: "Yes: one count per item, in the same order as the prices. No recycling, no warning, and the takings come to 335." },
+          { text: "bus_sold <- c(12, 20, 8) + 15", why: "That adds 15 to each of the three counts. There are still only three, so R still recycles." }
+        ],
+        hints: ["Count the prices, then count the numbers sold. How did R make the two lengths match?"],
+        explain: [
+          "`bus_prices` has 4 values but `bus_sold` only 3, so R recycled `bus_sold` from its start: the drinks were counted as 12, the burger count. R warned, then carried on, and the takings came out 9 dollars short.",
+          "A warning doesn't stop a script, so it's easy to ignore. Read it, then check the `length()` of both vectors."
+        ]
+      }
+    ],
+    wrap: "The ticket printer chatters through the rush, and every ticket comes out labelled. Recycling, text and rounding can't fool you now, because you read every warning."
+  });
+
+  // ---------------------------------------------------------------------------------------
+  // 2.2 The shoebox — factors, text, then lists
+  // ---------------------------------------------------------------------------------------
+  FTT.defineShift({
+    id: "2.2", week: 2, order: 2,
+    title: "The shoebox",
+    story: "At last Rosa opens the shoebox: years of receipts, typed into one file. The labels are a mess, with spice levels in the wrong order, deals spelled nine ways and weeks written as text. Time to tidy them.",
+    idea: {
+      title: "A factor stores categories, and you choose their order",
+      body: [
+        "`factor()` turns labels into a **factor**: a fixed set of categories called **levels**. `levels()` lists them, and `table()` counts how often each one appears.",
+        "Unless you say otherwise, R sorts the levels **alphabetically**: hot, medium, mild. Worse, `as.numeric()` on a factor gives each value's **position** in `levels()`, with no error and no warning, so mild becomes 3. This is **the factor trap**.",
+        "The fix is one line, written once, straight after the data is read: `factor(spice, levels = c(\"mild\", \"medium\", \"hot\"))`."
+      ],
+      examples: [
+        { code: "spice <- c(\"mild\", \"hot\", \"medium\", \"mild\")\nspice_levels <- factor(spice, levels = c(\"mild\", \"medium\", \"hot\"))\nlevels(spice_levels)\ntable(spice_levels)\nas.numeric(spice_levels)" }
+      ]
+    },
+    newToday: ["factor()", "levels()", "table()", "tolower()", "[["],
+    items: [
+      {
+        id: "q1", type: "choice", kind: "predict",
+        prompt: "Rosa puts four spice orders into a factor, without saying what order the levels go in. What does the second line print?",
+        code: "spice <- c(\"mild\", \"hot\", \"medium\", \"mild\")\nlevels(factor(spice))",
+        options: [
+          { text: "[1] \"mild\"   \"medium\" \"hot\"", why: "That's the order a person would choose, but R can't know that mild is the gentlest. Unless told, it sorts alphabetically." },
+          { text: "[1] \"hot\"    \"medium\" \"mild\"", correct: true, why: "Yes: with no `levels =`, R sorts the levels alphabetically: h, then me, then mi." },
+          { text: "[1] \"mild\"   \"hot\"    \"medium\"", why: "That's the order the values first appear in. Levels don't follow the data; they're sorted alphabetically." },
+          { text: "[1] 3", why: "That's `nlevels()`, the number of levels. `levels()` lists the levels themselves." }
+        ],
+        hints: ["Unless you give `levels =`, how does R put the levels in order?"],
+        explain: "Without `levels =`, R sorts the levels alphabetically. That's fine for names like the stops, but spice has a natural order, from mild to hot, which R can't guess."
+      },
+      {
+        id: "q2", type: "choice", kind: "predict",
+        prompt: "Rosa wants a heat score: 1 for mild, 2 for medium, 3 for hot. What does the second line print?",
+        code: "spice <- c(\"mild\", \"hot\", \"medium\", \"mild\")\nas.numeric(factor(spice))",
+        breaks: { line: 2, fix: "as.numeric(factor(spice, levels = c(\"mild\", \"medium\", \"hot\")))" },
+        options: [
+          { text: "[1] 1 3 2 1", why: "That's the score Rosa wanted, but it needs the levels in the order mild, medium, hot. R sorted them alphabetically." },
+          { text: "[1] NA NA NA NA", why: "That's what `as.numeric()` does to plain text. A factor gives its level positions instead." },
+          { text: "[1] 3 1 2 3", correct: true, why: "Yes: the levels are hot, medium, mild, so mild gets its position, 3, and hot gets 1. No error, no warning: just wrong scores." },
+          { text: "[1] 1 2 3 1", why: "That numbers the values in the order they first appear. `as.numeric()` uses each value's position in `levels()`." }
+        ],
+        hints: ["Work out `levels(factor(spice))` first. Which position does `\"mild\"` have in it?"],
+        explain: [
+          "This is the factor trap: `as.numeric()` on a factor gives each value's position in `levels()`. With alphabetical levels, mild scores 3 and hot scores 1, and R says nothing.",
+          "Set the levels once, in the order that means something. With `levels = c(\"mild\", \"medium\", \"hot\")`, the scores come out 1, 3, 2, 1."
+        ]
+      },
+      {
+        id: "till-1", type: "till",
+        prompt: [
+          "Set up the spice rack. Make the `spice` column of Rosa's orders a factor, with its levels in heat order: mild, medium, hot.",
+          "The last line counts the orders at each spice level."
+        ],
+        files: ["truck_orders.csv"],
+        starter: "orders <- read.csv(\"truck_orders.csv\")\n# Spice levels in heat order\norders$spice <- ___\ntable(orders$spice)",
+        checks: [
+          { noError: true, fail: "The script stopped with an error. Read the red line in the console." },
+          { r: "is.factor(orders$spice)", fail: "Make `orders$spice` a factor, with `factor()`." },
+          { r: "identical(levels(orders$spice), c(\"mild\", \"medium\", \"hot\"))", fail: "The levels should be in heat order: `\"mild\"`, `\"medium\"`, `\"hot\"`." },
+          { r: "!any(is.na(orders$spice))", fail: "Some spice values became `NA`: spell each level exactly as in the file, in lower case." },
+          { outputMatches: "^ +mild +medium +hot", fail: "Keep the `table()` line, so the counts print." }
+        ],
+        solution: "orders <- read.csv(\"truck_orders.csv\")\n# Spice levels in heat order\norders$spice <- factor(orders$spice, levels = c(\"mild\", \"medium\", \"hot\"))\ntable(orders$spice)",
+        hints: [
+          "Use `factor()` on `orders$spice`, and add `levels =` with the three levels from mildest to hottest.",
+          "The three levels go inside `c()`, each in quotes, mildest first."
+        ],
+        explain: [
+          "Now `table()` lists mild, medium and hot in heat order, 100 orders each, and `as.numeric(orders$spice)` would score them 1, 2 and 3.",
+          { tip: "Set a factor's levels once, straight after reading the file. Every table and chart after that gets the order right." }
+        ]
+      },
+      {
+        id: "q3", type: "choice", kind: "predict",
+        prompt: "The new neon sign spells the truck's name in capitals. What does the second line print?",
+        code: "truck_name <- \"The Rolling R\"\ntoupper(truck_name)",
+        options: [
+          { text: "[1] \"the rolling r\"", why: "That's `tolower()`, which makes every letter small. `toupper()` does the opposite." },
+          { text: "[1] 13", why: "That's `nchar(truck_name)`, the number of characters, spaces included." },
+          { text: "[1] \"The Rolling R\"", why: "`toupper()` changes every small letter to a capital, so the name doesn't stay as it was." },
+          { text: "[1] \"THE ROLLING R\"", correct: true, why: "Yes: every letter becomes a capital, and the spaces stay where they were." }
+        ],
+        hints: ["*Upper case* means capital letters."],
+        explain: "`toupper()` turns every letter into a capital, and `tolower()` makes every letter small. Spaces, digits and anything else that isn't a letter stay as they are."
+      },
+      {
+        id: "q4", type: "choice", kind: "predict",
+        prompt: "Four receipts, four spellings of two deals. What does the second line print?",
+        code: "deals <- c(\" none \", \"NONE\", \"Combo \", \"combo\")\ntrimws(tolower(deals))",
+        options: [
+          { text: "[1] \" none \" \"none\"   \"combo \" \"combo\"", why: "That's `tolower()` alone: the capitals are gone, but the spaces are still there. `trimws()` removes them." },
+          { text: "[1] \"none\"  \"none\"  \"combo\" \"combo\"", correct: true, why: "Yes: `tolower()` removes the capitals, then `trimws()` removes the spaces at each end. Two deals, one spelling each." },
+          { text: "[1] \"none\"  \"NONE\"  \"Combo\" \"combo\"", why: "That's `trimws()` alone: the spaces are gone, but `\"NONE\"` and `\"Combo\"` still have capitals." },
+          { text: "[1] \"NONE\"  \"NONE\"  \"COMBO\" \"COMBO\"", why: "That's what `toupper()` would give. This line uses `tolower()`, which makes letters small." }
+        ],
+        hints: ["Work from the inside out: `tolower()` first, then `trimws()` on its answer."],
+        explain: "`tolower()` removes the capitals and `trimws()` removes the spaces at both ends. Together they turn the shoebox's nine spellings of the deals into three: none, sauce and combo."
+      },
+      {
+        id: "q5", type: "choice", kind: "function",
+        prompt: "Rosa's weeks are written `\"W01\"` to `\"W04\"`, in `week_text`. Which line turns them into the numbers 1 to 4?",
+        options: [
+          { text: "`as.integer(week_text)`", why: "R can't read `\"W01\"` as a number: you'd get `NA`s and a warning. Take the letter off first." },
+          { text: "`sub(\"W\", \"\", week_text)`", why: "Close: the `W` is gone, but the answer is still text, `\"01\"` to `\"04\"`. It needs `as.integer()` around it." },
+          { text: "`as.integer(sub(\"W\", \"\", week_text))`", correct: true, why: "Yes: `sub()` swaps the `W` for nothing, leaving `\"01\"` to `\"04\"`, and `as.integer()` turns that text into whole numbers." },
+          { text: "`tolower(week_text)`", why: "That only makes the `W` small: `\"w01\"` is still text." }
+        ],
+        hints: ["Two steps: take the letter off, then turn the text that's left into a number."],
+        explain: [
+          "A number wearing a letter is still text. `sub(\"W\", \"\", week_text)` replaces the first `W` in each value with nothing, and `as.integer()` reads what's left as a whole number.",
+          "`sub()` changes only the first match; `gsub()` changes every one. `sub(\"a\", \"\", \"falafel\")` gives `\"flafel\"`, but `gsub(\"a\", \"\", \"falafel\")` gives `\"flfel\"`."
+        ]
+      },
+      {
+        id: "q6", type: "choice", kind: "predict",
+        prompt: "Rosa keeps the truck's details in a list. What do the last two lines print?",
+        code: "truck <- list(name = \"The Rolling R\", prices = c(8.5, 9, 7.5, 9.5))\nclass(truck[\"prices\"])\nclass(truck[[\"prices\"]])",
+        options: [
+          { text: "[1] \"numeric\"\n[1] \"numeric\"", why: "Only `[[` reaches inside. Single brackets keep the list wrapping, so their class is `\"list\"`." },
+          { text: "[1] \"list\"\n[1] \"list\"", why: "`[[` reaches inside the list, so it gives the prices themselves: a numeric vector." },
+          { text: "[1] \"list\"\n[1] \"numeric\"", correct: true, why: "Yes: single brackets give back a smaller list; double brackets reach inside and give the thing itself." },
+          { text: "[1] \"numeric\"\n[1] \"list\"", why: "That's the wrong way round: `[` gives a list, and `[[` gives what's inside it." }
+        ],
+        hints: ["Think of a list as a box of boxes. `[` hands you a smaller box; `[[` hands you what's inside it."],
+        explain: [
+          "`truck[\"prices\"]` is a list holding one item, so `mean(truck[\"prices\"])` won't work. `truck[[\"prices\"]]` and `truck$prices` are the prices themselves, ready for `mean()`.",
+          "A vector holds one type; a list holds anything. `names(truck)` lists the items' names, and `str(truck)` shows what each one holds."
+        ]
+      },
+      {
+        id: "q7", type: "choice", kind: "predict",
+        prompt: "What do the last two lines print?",
+        code: "orders <- read.csv(\"truck_orders.csv\")\nlength(orders)\nlength(orders$stop)",
+        files: ["truck_orders.csv"],
+        options: [
+          { text: "[1] 300\n[1] 300", why: "`length()` of a data frame counts columns, not rows. `nrow(orders)` gives the 300 orders." },
+          { text: "[1] 8\n[1] 300", correct: true, why: "Yes: a data frame is a list of columns, so `length(orders)` counts its 8 columns. One column holds one value per order: 300." },
+          { text: "[1] 2400\n[1] 300", why: "2400 is 300 times 8, the number of cells. `length()` of a data frame counts its columns." },
+          { text: "[1] 300\n[1] 8", why: "That's the wrong way round: the whole data frame has 8 columns, and one column has 300 values." }
+        ],
+        hints: ["A data frame is a list. What does `length()` count for a list?"],
+        explain: [
+          "A data frame is a **list of columns of equal length**. `length()` of a list counts its items, so for a data frame it counts the columns.",
+          "To count rows, use `nrow()`: `nrow(orders)` is 300."
+        ]
+      },
+      {
+        id: "bug", type: "bug",
+        story: "Barry says his customers love it hot: their average heat score is 2.4 out of 3. But most of them order mild. Which line is quietly wrong?",
+        code: "bus_orders <- c(\"mild\", \"hot\", \"mild\", \"medium\", \"mild\")\nbus_spice <- factor(bus_orders)\nheat <- as.numeric(bus_spice)\ncat(\"Average heat (1 = mild, 3 = hot):\", mean(heat), \"\\n\")",
+        broken: 2,
+        fixes: [
+          { text: "bus_spice <- factor(bus_orders, levels = c(\"hot\", \"medium\", \"mild\"))", why: "That's the alphabetical order R had already chosen, so mild still scores 3." },
+          { text: "bus_spice <- factor(bus_orders, levels = c(\"mild\", \"medium\", \"hot\"))", correct: true, why: "Yes: with the levels in heat order, mild scores 1 and hot scores 3, and the average drops to 1.6." },
+          { text: "bus_spice <- bus_orders", why: "Then `as.numeric()` gets plain text, which gives `NA`s and a warning, so the average is `NA`." },
+          { text: "bus_spice <- factor(toupper(bus_orders))", why: "Capitals don't change the sorting: HOT, MEDIUM, MILD is still alphabetical, so mild still scores 3." }
+        ],
+        hints: ["What are the levels of `bus_spice`, and in what order? Which number does `\"mild\"` get?"],
+        explain: [
+          "`factor()` sorted the levels alphabetically, hot, medium, mild, so `as.numeric()` scored every mild order 3. Barry's mostly mild customers looked like chilli lovers, with no error and no warning.",
+          "Setting the levels once, in the order that means something, fixes every step that comes after."
+        ]
+      }
+    ],
+    wrap: "Your truck's name now glows above the hatch in capital letters, and a spice rack sits beside it: mild, medium, hot, in that order at last."
+  });
+
+  // ---------------------------------------------------------------------------------------
   // 2.3 The order rail — lists at work
   // ---------------------------------------------------------------------------------------
   FTT.defineShift({

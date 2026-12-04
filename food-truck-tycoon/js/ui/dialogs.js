@@ -4,7 +4,8 @@
  *   open({ title, icon, body, actions, size, className, dismissable, initialFocus, onClose }) → { el, body, close(value), result }
  *   confirm({ title, message, confirmLabel, danger }) → Promise<boolean>
  *   prompt({ title, label, value, validate, clean, maxLength }) → Promise<string|null>
- *   toast(message, { icon, kind, timeout })
+ *   toast(message, { icon, kind, timeout, screen })   screen: true → gone when the screen changes
+ *   clearScreenToasts()
  *   portrait(characterId, className)              a round character badge (Rosa, Barry, …)
  *   dialogueView(panels, opts) → { el, focus() }  story panels (Rosa's handover, the finale)
  *   printNode(node, kind) → Promise<boolean>
@@ -245,13 +246,26 @@
     var el = h("div", { class: "toast toast-" + (opts.kind || "info") },
       iconKey ? h("span", { class: "toast-icon", "aria-hidden": "true" }, u.icon(iconKey)) : null,
       h("span", { class: "toast-text" }, message));
+    // A newer toast with the same text replaces the older one; at most two are shown.
+    Array.prototype.slice.call(root.childNodes).forEach(function (old) {
+      if (old.getAttribute && old.getAttribute("data-text") === String(message)) u.remove(old);
+    });
+    el.setAttribute("data-text", String(message));
+    if (opts.screen) el.setAttribute("data-screen-toast", "1");
     root.appendChild(el);
-    while (root.childNodes.length > 3) u.remove(root.firstChild);
+    while (root.childNodes.length > 2) u.remove(root.firstChild);
     requestAnimationFrame(function () { el.classList.add("show"); });
     setTimeout(function () {
       el.classList.remove("show");
       setTimeout(function () { u.remove(el); }, 350);
     }, opts.timeout || 4200);
+  }
+
+  /** Remove the toasts that belong to the screen being left. */
+  function clearScreenToasts() {
+    var root = document.getElementById("toast-root");
+    if (!root) return;
+    Array.prototype.slice.call(root.querySelectorAll("[data-screen-toast]")).forEach(function (el) { u.remove(el); });
   }
 
   // ------------------------------------------------------------------------------------
@@ -403,6 +417,7 @@
     confirm: confirmDialog,
     prompt: promptDialog,
     toast: toast,
+    clearScreenToasts: clearScreenToasts,
     portrait: portrait,
     speakerInfo: speakerInfo,
     dialogueView: dialogueView,

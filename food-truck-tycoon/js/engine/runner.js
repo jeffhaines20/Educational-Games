@@ -67,9 +67,11 @@
  *     expression, shown as "+ "); comment lines are sent and shown; after an error the next
  *     lines still run, as when a script's lines are sent to the console.
  *   * Every run starts clean: the global environment emptied, graphics devices closed, sinks
- *     and options and the search path and working directory put back, the home folder
- *     emptied and the data files written again, then the hidden setup (webR.evalRVoid), then
- *     the code. q() and quit() can't end R (an R .Last that aborts back to the prompt).
+ *     and options and the search path (detached packages attached again) and working
+ *     directory put back, the home folder emptied and the data files written again, then the
+ *     hidden setup (webR.evalRVoid), then the code. q() and quit() can't end R: with
+ *     save = "no"/"yes" they return to the prompt silently (after the student's own .Last,
+ *     if any); otherwise R asks "Save workspace image? [y/n/c]: ", which webR can't answer.
  *   * Unfinished code ("+ " after the last line) is closed with a line that is a syntax error
  *     in any state (the console's Esc); R restarts only if that doesn't work.
  *   * Timeout: no prompt back within config.runTimeoutMs → R is stopped and restarted
@@ -295,8 +297,37 @@
   }
 
   // ---------------------------------------------------------------------------
-  // R code the runner sends (never typed into the console; evaluated with webR.evalR*)
+  // R code the runner sends (evaluated with webR.evalR*, except the two hidden console
+  // lines below; nothing of it shows in a transcript)
   // ---------------------------------------------------------------------------
+
+  // q() and quit() can't end R. R runs .Last first: ours (in Autoloads) aborts back to the
+  // prompt, as if nothing happened. Unqualified q()/quit() find these versions (Autoloads comes
+  // before package:base), which also cover runLast = FALSE and a .Last the student wrote.
+  // save = "default"/"ask" still goes to R's own quit(), which asks "Save workspace image?"
+  // and stops there (webR can't wait for an answer).
+  var TRAP_CODE = [
+    "  assign(\".Last\", function() invokeRestart(\"abort\"), envir = .AutoloadEnv)",
+    "  quitter <- function(save = \"default\", status = 0, runLast = TRUE) {",
+    "    if (!is.character(save))",
+    "      stop(simpleError(\"one of \\\"yes\\\", \\\"no\\\", \\\"ask\\\" or \\\"default\\\" expected.\", sys.call()))",
+    "    if (!(save[1L] %in% c(\"yes\", \"no\", \"ask\", \"default\")))",
+    "      stop(simpleError(\"unrecognized value of 'save'\", sys.call()))",
+    "    if (save[1L] %in% c(\"ask\", \"default\")) base::quit(save, status, TRUE)",
+    "    if (isTRUE(runLast) && exists(\".Last\", envir = globalenv(), mode = \"function\", inherits = FALSE))",
+    "      get(\".Last\", envir = globalenv())()",
+    "    invokeRestart(\"abort\")",
+    "  }",
+    "  environment(quitter) <- baseenv()",
+    "  assign(\"quit\", quitter, envir = .AutoloadEnv)",
+    "  assign(\"q\", quitter, envir = .AutoloadEnv)"
+  ].join("\n");
+
+  // webR's evalR wraps every evaluation in options(warn = 1) and puts the old value back
+  // afterwards, so the console's own `warn` is read and restored with a console line.
+  var KEEP_WARN_LINE = "base::local({ st <- base::get(\".ftt_state\", envir = base::.AutoloadEnv); " +
+    "st$options$warn <- base::getOption(\"warn\"); base::assign(\".ftt_state\", st, envir = base::.AutoloadEnv) })";
+  var RESET_WARN_LINE = "base::options(warn = base::get(\".ftt_state\", envir = base::.AutoloadEnv)$options$warn)";
 
   function deviceCode(mode) {
     var size = "width = " + PLOT_WIDTH + ", height = " + PLOT_HEIGHT + ", bg = \"white\", ...";
@@ -312,7 +343,7 @@
   function initCode(mode) {
     return [
       "local({",
-      "  assign(\".Last\", function() invokeRestart(\"abort\"), envir = .AutoloadEnv)",
+      TRAP_CODE,
       "  dir.create(\"" + PLOT_DIR + "\", showWarnings = FALSE, recursive = TRUE)",
       "  options(device = " + deviceCode(mode) + ")",
       "  assign(\".ftt_state\", list(options = options(), search = search()), envir = .AutoloadEnv)",
@@ -339,7 +370,10 @@
     "  if (length(extra)) try(options(sapply(extra, function(n) NULL, simplify = FALSE)), silent = TRUE)",
     "  try(options(st$options), silent = TRUE)",
     "  for (s in setdiff(search(), st$search)) try(detach(s, character.only = TRUE), silent = TRUE)",
-    "  assign(\".Last\", function() invokeRestart(\"abort\"), envir = .AutoloadEnv)",
+    "  for (s in setdiff(st$search, search())) if (startsWith(s, \"package:\"))",
+    "    try(suppressPackageStartupMessages(library(substring(s, 9L), pos = match(s, st$search),",
+    "      character.only = TRUE)), silent = TRUE)",
+    TRAP_CODE,
     "  invisible(NULL)",
     "})"
   ].join("\n");
@@ -544,14 +578,14 @@
     }
     this.plotMode = canvas ? "canvas" : "png";
     await this.ev("evalRVoid", initCode(this.plotMode), { env: this.baseEnv }, ms);
-    if (!(await this.sync(ms))) throw new Error("R didn't answer");
+    if (!(await this.send(KEEP_WARN_LINE, ms))) throw new Error("R didn't answer");
   };
 
   /** A clean session: see RESET_CODE. Output it might print is discarded. */
   Session.prototype.reset = async function (ms) {
     this.sink = null;
     await this.ev("evalRVoid", RESET_CODE, { env: this.baseEnv, captureStreams: false }, ms);
-    if (!(await this.sync(ms))) throw new Error("R didn't answer");
+    if (!(await this.send(RESET_WARN_LINE, ms))) throw new Error("R didn't answer");
   };
 
   Session.prototype.writeFiles = async function (names, getFile, ms) {

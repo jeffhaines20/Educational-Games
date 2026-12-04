@@ -276,7 +276,7 @@
     return PROBLEMS[problem] || "R couldn't run this code.";
   }
 
-  /** A Run / Check result: problem banner, transcript and plots. */
+  /** A Run / Check result: problem banner, transcript and plots. opts: { emptyText, plotAlt, plots: false } */
   function result(res, opts) {
     opts = opts || {};
     var box = h("div", { class: "run-result" });
@@ -287,8 +287,10 @@
     if (res.problem !== "blank" && res.problem !== "unavailable") {
       box.appendChild(transcript(res.transcript, { emptyText: opts.emptyText || "(the script ran; nothing was printed)" }));
     }
-    var pics = plots(res.plots, { alt: opts.plotAlt });
-    if (pics) box.appendChild(pics);
+    if (opts.plots !== false) {
+      var pics = plots(res.plots, { alt: opts.plotAlt });
+      if (pics) box.appendChild(pics);
+    }
     return box;
   }
 

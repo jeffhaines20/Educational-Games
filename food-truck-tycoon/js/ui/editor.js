@@ -240,6 +240,24 @@
       }
       if (hooks.onChange) hooks.onChange(ed.getValue());
     });
+    // An editor built before its panel is on the page measures a zero-width gutter, so
+    // measure again once it has a real width (and whenever the width changes).
+    var resizeObs = null;
+    u.safe(function () {
+      if (typeof global.ResizeObserver !== "function") return;
+      var lastW = 0, queued = false;
+      resizeObs = new global.ResizeObserver(function (entries) {
+        var w = entries && entries[0] ? Math.round(entries[0].contentRect.width) : 0;
+        if (!w || w === lastW || queued) return;
+        lastW = w;
+        queued = true;
+        (global.requestAnimationFrame || setTimeout)(function () {
+          queued = false;
+          if (cm.getWrapperElement().isConnected) cm.refresh();
+        });
+      });
+      resizeObs.observe(cm.getWrapperElement());
+    });
     var input = cm.getInputField();
     if (input) {
       if (hooks.describedBy) input.setAttribute("aria-describedby", hooks.describedBy);
@@ -291,6 +309,7 @@
       },
       destroy: function () {
         var wrapper = cm.getWrapperElement();
+        if (resizeObs) u.safe(function () { resizeObs.disconnect(); });
         stopCodeMirror(cm);
         u.remove(wrapper);
       }
@@ -553,7 +572,7 @@
 
     var escapeTimer = null;
     var hooks = {
-      describedBy: helpId,
+      describedBy: (opts.describedBy ? opts.describedBy + " " : "") + helpId,
       onChange: function (code) { if (opts.onChange) opts.onChange(code); },
       onRun: function () { if (opts.onRun) opts.onRun(); },
       onEscape: function () {

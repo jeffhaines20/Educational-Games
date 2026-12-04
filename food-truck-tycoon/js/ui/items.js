@@ -43,12 +43,25 @@
 
   function loadState(saved) {
     var st = freshState();
-    if (saved && typeof saved === "object") {
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
       Object.keys(saved).forEach(function (k) { st[k] = saved[k]; });
     }
-    st.s = Math.max(0, Math.floor(Number(st.s) || 0));
-    st.h = Math.max(0, Math.floor(Number(st.h) || 0));
-    if (!Array.isArray(st.w)) st.w = [];
+    // A saved state can come from an older version or a hand-edited save: trust nothing.
+    var count = function (v) { return Math.max(0, Math.min(999, Math.floor(Number(v) || 0))); };
+    var flag = function (v) { return v ? 1 : 0; };
+    var plainValues = function (list) {
+      return Array.isArray(list) ? list.filter(function (v) { return typeof v === "string" || (typeof v === "number" && isFinite(v)); }).slice(0, 20) : [];
+    };
+    st.s = count(st.s);
+    st.h = count(st.h);
+    st.t = count(st.t);
+    st.sm = flag(st.sm);
+    st.ok = flag(st.ok);
+    st.w = plainValues(st.w);
+    ["lf", "sm2", "rs"].forEach(function (k) { if (k in st) st[k] = flag(st[k]); });
+    if ("fc" in st) st.fc = count(st.fc);
+    if ("wl" in st) st.wl = plainValues(st.wl).filter(function (n) { return typeof n === "number"; });
+    if ("sty" in st && !Array.isArray(st.sty)) delete st.sty;
     return st;
   }
 
@@ -242,7 +255,8 @@
 
     root.appendChild(typeTag(item));
     var promptText = item.type === "truefalse" ? item.statement : item.prompt;
-    root.appendChild(h("div", { class: "item-prompt" }, richBlock(promptText, "prompt-rich")));
+    var promptEl = h("div", { class: "item-prompt", id: u.uid("prompt") }, richBlock(promptText, "prompt-rich"));
+    root.appendChild(promptEl);
     root.appendChild(codeHolder);
     if (item.type === "truefalse") root.appendChild(h("p", { class: "tf-ask" }, "True or false?"));
 
@@ -310,7 +324,7 @@
       buttons.forEach(function (b) {
         if (b.choice.correct && !st.ok) {
           b.btn.classList.add("is-shown");
-          b.btn.querySelector(".opt-state").textContent = " (the right answer)";
+          b.btn.querySelector(".opt-state").textContent = "Right answer";
         }
       });
       showMeRow.appendChild(h("p", { class: "showme-note" }, "The right answer is marked. Read why, then pick it."));
@@ -371,10 +385,8 @@
 
     return {
       el: root,
-      focus: function () {
-        var first = buttons.filter(function (b) { return b.btn.getAttribute("aria-disabled") !== "true"; })[0];
-        u.focusEl(first ? first.btn : root, { preventScroll: true });
-      },
+      // The question first (a screen reader reads it); Tab then reaches the answers.
+      focus: function () { u.focusEl(promptEl, { preventScroll: true }); },
       destroy: function () {}
     };
   }
@@ -396,9 +408,10 @@
     var D = UI.dialogs;
 
     root.appendChild(typeTag(item));
+    var storyEl = h("div", { class: "barry-bubble" }, h("p", { class: "barry-name" }, "Barry"), richBlock(item.story));
     root.appendChild(h("div", { class: "bug-story" },
       D ? D.portrait("barry", "portrait-sm") : null,
-      h("div", { class: "barry-bubble" }, h("p", { class: "barry-name" }, "Barry"), richBlock(item.story))));
+      storyEl));
     root.appendChild(panelHolder);
     root.appendChild(stepHolder);
     root.appendChild(showMeRow);
@@ -455,7 +468,7 @@
           h("span", { class: "opt-body" }, h("code", { class: "opt-code" }, String(f.text))),
           h("span", { class: "opt-mark", "aria-hidden": "true" }, wrong ? u.icon("wrong") : null),
           h("span", { class: "sr-only opt-state" }, wrong ? " (not right)" : ""));
-        if (st.sm2 && f.correct) { btn.classList.add("is-shown"); btn.querySelector(".opt-state").textContent = " (the right answer)"; }
+        if (st.sm2 && f.correct) { btn.classList.add("is-shown"); btn.querySelector(".opt-state").textContent = "Right answer"; }
         btn.addEventListener("click", function () { pickFix(i, btn); });
         group.appendChild(btn);
       });
@@ -464,7 +477,7 @@
       else offerShowMe(st.w.length, function () {
         st.sm2 = 1;
         var right = stepHolder.querySelector('.option[data-correct="1"]');
-        if (right) { right.classList.add("is-shown"); right.querySelector(".opt-state").textContent = " (the right answer)"; u.focusEl(right); }
+        if (right) { right.classList.add("is-shown"); right.querySelector(".opt-state").textContent = "Right answer"; u.focusEl(right); }
         u.clear(showMeRow);
         showMeRow.appendChild(h("p", { class: "showme-note" }, "The right fix is marked. Read why, then pick it."));
       });
@@ -552,10 +565,8 @@
 
     return {
       el: root,
-      focus: function () {
-        var first = root.querySelector('.code-line-pick, .option:not([aria-disabled="true"])');
-        u.focusEl(first || root, { preventScroll: true });
-      },
+      // Barry's story first (a screen reader reads it); Tab then reaches his script.
+      focus: function () { u.focusEl(storyEl, { preventScroll: true }); },
       destroy: function () {}
     };
   }
@@ -704,7 +715,8 @@
     var offStatus = null;
 
     root.appendChild(typeTag(item));
-    root.appendChild(h("div", { class: "item-prompt" }, richBlock(item.prompt, "prompt-rich")));
+    var promptEl = h("div", { class: "item-prompt", id: u.uid("prompt") }, richBlock(item.prompt, "prompt-rich"));
+    root.appendChild(promptEl);
 
     // What is already in R's session and working folder.
     var names = assignedNames(item.setup);
@@ -762,7 +774,8 @@
 
     function showResult(res) {
       u.clear(consoleBody);
-      consoleBody.appendChild(rc.result(res));
+      // Like RStudio: text in the console, charts in the Plots pane only.
+      consoleBody.appendChild(rc.result(res, { plots: false }));
       var pics = res && Array.isArray(res.plots) ? res.plots : [];
       u.clear(plotsBody);
       var pv = rc.plots(pics);
@@ -879,14 +892,14 @@
       var solutionBox = h("div", { class: "fallback-solution", hidden: true },
         h("p", { class: "pane-label" }, "Rosa's answer"), rc.code(item.solution || ""),
         item.solution ? rc.snippet(item.solution, item.setup, item.files, { label: "What it prints" }) : null);
-      var showBtn = u.button("Show Rosa's answer", { kind: "ghost", icon: "idea" });
+      var showBtn = u.button("Show Rosa's answer", { kind: "ghost", icon: "idea", class: "btn-fallback-answer" });
       showBtn.addEventListener("click", function () { solutionBox.hidden = false; showBtn.hidden = true; });
-      var doneBtn = u.button("I've done it in RStudio", { kind: "ghost", icon: "check" });
+      var doneBtn = u.button("I've done it in RStudio", { kind: "ghost", icon: "check", class: "btn-fallback-done" });
       doneBtn.addEventListener("click", function () {
         st.rs = 1;
         solve(null, false);
       });
-      var retry = u.button("Try starting R again", { kind: "link", icon: "replay" });
+      var retry = u.button("Try starting R again", { kind: "link", icon: "replay", class: "btn-fallback-retry" });
       retry.addEventListener("click", function () {
         u.clear(fallback);
         setBusy(true, "Starting R…");
@@ -900,7 +913,7 @@
         h("p", { class: "fallback-title" }, u.icon("warn"), h("span", null, "R couldn't start in this browser")),
         h("p", null, "You can still do this task in RStudio: download the data and a starter script, run it, then compare with Rosa's answer. (Tasks done this way earn no takings.)"),
         h("div", { class: "fallback-actions" },
-          u.button("Try it in RStudio", { kind: "primary", icon: "rstudio", onClick: function () { rstudioDialog(item, ctx); } }),
+          u.button("Try it in RStudio", { kind: "primary", icon: "rstudio", class: "btn-fallback-rstudio", onClick: function () { rstudioDialog(item, ctx); } }),
           showBtn, doneBtn, retry),
         solutionBox));
     }
@@ -943,6 +956,7 @@
       editor = UI.Editor.create(editorHost, {
         value: initial,
         label: "R script for this task",
+        describedBy: promptEl.id,
         onRun: run,
         onChange: function (value) {
           clearTimeout(draftTimer);
@@ -979,9 +993,11 @@
 
     return {
       el: root,
+      // Straight into the script at the first blank (the editor is described by the task), except
+      // on a touch-first device, where that would pop up the keyboard over the task.
       focus: function () {
-        if (!editor) return;
-        if (!st.ok && editor.firstBlank()) editor.selectFirstBlank();
+        if (!editor || st.ok || u.touchFirst()) { u.focusEl(promptEl, { preventScroll: true }); return; }
+        if (editor.firstBlank()) editor.selectFirstBlank();
         else editor.focus();
       },
       refresh: function () { if (editor) editor.refresh(); },

@@ -24,7 +24,7 @@
         h("h3", null, "Week " + w.week + ": " + w.title, h("span", { class: "rep-week-count" }, " — " + w.stats.done + " of " + w.stats.total + " shifts done")),
         h("div", { class: "table-wrap", role: "region", tabindex: "0", "aria-label": "Week " + w.week + " shifts" },
           h("table", { class: "rt-table rep-table" },
-            h("thead", null, h("tr", null, ["Session", "Shift", "Status", "Stars", "Best takings", "Plays"].map(function (t) { return h("th", { scope: "col" }, t); }))),
+            h("thead", null, h("tr", null, ["Session", "Shift", "Status", "Stars", "Best takings", "Plays"].map(function (t, i) { return h("th", { scope: "col", class: i >= 3 ? "num" : null }, t); }))),
             h("tbody", null, w.shifts.map(function (s) {
               return h("tr", { class: "rep-" + (s.state || "new") },
                 h("td", null, s.id),
@@ -39,7 +39,7 @@
       h("h3", null, "Practice rounds"),
       h("div", { class: "table-wrap", role: "region", tabindex: "0", "aria-label": "Practice rounds" },
         h("table", { class: "rt-table rep-table" },
-          h("thead", null, h("tr", null, ["Round", "Best score", "Passed (80%)", "Plays"].map(function (t) { return h("th", { scope: "col" }, t); }))),
+          h("thead", null, h("tr", null, ["Round", "Best score", "Passed (80%)", "Plays"].map(function (t, i) { return h("th", { scope: "col", class: i === 1 || i === 3 ? "num" : null }, t); }))),
           h("tbody", null, (r.rounds || []).map(function (x) {
             return h("tr", null,
               h("td", null, x.title),

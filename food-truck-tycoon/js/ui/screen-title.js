@@ -82,7 +82,7 @@
     var learner = isScorm() && info && typeof info.learnerName === "string" ? info.learnerName : "";
     return d.prompt({
       title: "What's your name?",
-      icon: "player",
+      icon: "keys",
       label: "Your name",
       help: "Rosa hands the keys to you. Your name goes on your progress report.",
       value: learner ? u.firstName(learner) : "",
@@ -228,7 +228,7 @@
           if (mode === "new" || mode === "import") {
             actions.appendChild(u.button(mode === "import" ? "Replace with a save code" : "Start over here", { kind: "ghost", size: "sm", icon: mode === "import" ? "importSave" : "newGame", onClick: function () { replaceSlot(slot, sum.name); } }));
           } else {
-            actions.appendChild(u.button("Play", { kind: "primary", size: "sm", icon: "next", onClick: function () { loadSlot(app, slot); } }));
+            actions.appendChild(u.button("Play", { kind: "primary", size: "sm", icon: "next", class: "btn-slot-play", ariaLabel: "Play as " + (sum.name || "this player") + " (save slot " + (slot + 1) + ")", onClick: function () { loadSlot(app, slot); } }));
           }
           actions.appendChild(u.button("Delete", { kind: "link", size: "sm", icon: "remove", ariaLabel: "Delete save slot " + (slot + 1) + " (" + (sum.name || "player") + ")", onClick: function () { removeSlot(slot, sum.name); } }));
           card.appendChild(actions);

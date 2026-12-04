@@ -923,7 +923,8 @@
   }
 
   /**
-   * The truck as an <svg>. opts: { features: [ids], locked: bool (outlines for locked features),
+   * The truck as an <svg>. opts: { features: [ids], locked: bool | [ids] (outlines for locked
+   * features: all of them, or only these),
    * labels: bool (session tags on outlines), scene: bool, highlight: id, title, className }.
    */
   function render(truckIn, opts) {
@@ -959,7 +960,8 @@
     world.appendChild(el("ellipse", { cx: 470, cy: 452, rx: 400, ry: 13, fill: "#3B2A1A", opacity: 0.18 }));
 
     var features = featureList();
-    var showLocked = !!opts.locked;
+    var lockedIds = Array.isArray(opts.locked) ? opts.locked : null;
+    function showLocked(id) { return lockedIds ? lockedIds.indexOf(id) >= 0 : !!opts.locked; }
     var withLabels = opts.labels !== false;
 
     // 1) the second truck, behind everything
@@ -967,7 +969,7 @@
       var st = g({ class: "feat feat-second-truck" + (opts.highlight === "second-truck" ? " feat-new" : ""), "data-feature": "second-truck", transform: "translate(318 -34) scale(0.72)" },
         [el("title", null, ["A second truck parked behind"]), secondTruck(defs, t, opts)]);
       world.appendChild(st);
-    } else if (showLocked && features.some(function (f) { return f.id === "second-truck"; })) {
+    } else if (showLocked("second-truck") && features.some(function (f) { return f.id === "second-truck"; })) {
       var f2 = features.filter(function (f) { return f.id === "second-truck"; })[0];
       world.appendChild(g({ class: "feat-locked", "data-feature": "second-truck" }, [el("title", null, [f2.name + " — unlocks in shift " + f2.shift])].concat(
         lockedOutline({ x: 640, y: 40, w: 300, h: 150 }, featureLabel(f2), withLabels))));
@@ -999,7 +1001,7 @@
       var parts = PARTS[f.id];
       if (!parts) return;
       var unlocked = !!have[f.id];
-      if (!unlocked && !showLocked) return;
+      if (!unlocked && !showLocked(f.id)) return;
       parts.forEach(function (part, i) {
         var box = slotFor(body, part);
         if (!box || !DRAW[part]) return;
@@ -1012,7 +1014,7 @@
           layer.appendChild(g({ class: cls, "data-feature": f.id, "data-part": part }, [el("title", null, [titleText]), art]));
         } else {
           layer.appendChild(g({ class: "feat-locked", "data-feature": f.id, "data-part": part },
-            [el("title", null, [titleText])].concat(lockedOutline(box, featureLabel(f), withLabels && i === 0))));
+            [el("title", null, [titleText])].concat(lockedOutline(box, lockedIds && lockedIds.length === 1 ? "Next: " + f.name : featureLabel(f), withLabels && i === 0))));
         }
       });
     });

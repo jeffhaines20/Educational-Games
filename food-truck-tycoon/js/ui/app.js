@@ -85,10 +85,10 @@
       navButton("The lot", "lot", "lot"),
       navButton("Garage", "garage", "garage"),
       navButton("Report", "report", "report"));
-    var takings = h("span", { class: "stat-chip chip-takings", title: "Total takings" }, u.icon("takings"), h("span", { class: "chip-value" }, "$0"));
-    var stars = h("span", { class: "stat-chip chip-stars", title: "Stars" }, h("span", { class: "chip-star", "aria-hidden": "true" }, "★"), h("span", { class: "chip-value" }, "0"));
+    var takings = h("span", { class: "stat-chip chip-takings", title: "Total takings" }, u.icon("takings"), h("span", { class: "sr-only" }, "Takings: "), h("span", { class: "chip-value" }, "$0"));
+    var stars = h("span", { class: "stat-chip chip-stars", title: "Stars" }, h("span", { class: "chip-star", "aria-hidden": "true" }, "★"), h("span", { class: "sr-only" }, "Stars: "), h("span", { class: "chip-value" }, "0"));
     var soundBtn = h("button", { type: "button", class: "icon-btn sound-toggle", on: { click: toggleSound } });
-    var settingsBtn = h("button", { type: "button", class: "icon-btn", "aria-label": "Settings", title: "Settings", on: { click: function () { if (UI.panels) UI.panels.settings(); } } }, u.icon("settings"));
+    var settingsBtn = h("button", { type: "button", class: "icon-btn btn-settings", "aria-label": "Settings", title: "Settings", on: { click: function () { if (UI.panels) UI.panels.settings(); } } }, u.icon("settings"));
     bar.appendChild(h("div", { class: "topbar-inner" }, brand, nav,
       h("div", { class: "topbar-stats", role: "group", "aria-label": "Your progress" }, takings, stars),
       h("div", { class: "topbar-tools" }, soundBtn, settingsBtn)));
@@ -175,6 +175,7 @@
     if (!screens[name]) name = "title";
     if (needsProfile(name) && !u.profile()) name = "title";
     if (UI.dialogs) UI.dialogs.closeAll();
+    if (UI.dialogs && UI.dialogs.clearScreenToasts) UI.dialogs.clearScreenToasts();
     var old = state.view;
     if (old && typeof old.destroy === "function") u.safe(function () { old.destroy(); });
     state.view = null;
@@ -268,7 +269,8 @@
     if (global.console && FTT.content && FTT.content.errors && FTT.content.errors.length) {
       console.warn("[Food Truck Tycoon] content problems (shifts not registered):", FTT.content.errors);
     }
-    go("title");
+    // First load: leave focus at the top of the page (the skip link is the first Tab stop).
+    go("title", null, { focus: false });
   }
 
   var api = {
