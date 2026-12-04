@@ -16,7 +16,7 @@ wrong, and the player finds and fixes his mistakes.
 * **Real R in the browser.** The coding tasks run **R 4.3.3** (through webR) in an
   RStudio-style script and console, with nothing to install. Every output the game shows was
   produced by R itself, exactly as R prints it.
-* **16 shifts, one for each session (1.1–4.4)**, with **133 questions and coding tasks**. Every
+* **16 shifts, one for each session (1.1–4.4)**, with **137 questions and coding tasks**. Every
   shift is open from the start, so students can practise any session at any time. Two practice
   rounds mix questions from many shifts.
 * **Gentle for beginners.** There is one idea at a time and the questions are short. Each

@@ -591,7 +591,7 @@
         ],
         solution: "# Ask: which deal do customers choose most?\n# Get\norders <- read.csv(\"truck_orders.csv\")\n# Clean: one spelling for each deal\norders$deal <- trimws(tolower(orders$deal))\n# Summarise\ntable(orders$deal)",
         hints: [
-          "Two text functions from Session 2.2 do the job: one removes spaces at the ends, one turns capitals into lower case.",
+          "Two text functions from Shift 2.2 do the job: one removes spaces at the ends, one turns capitals into lower case.",
           "Put one inside the other, around `orders$deal`."
         ],
         explain: [
